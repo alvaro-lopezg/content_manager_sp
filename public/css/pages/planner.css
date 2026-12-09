@@ -1,0 +1,350 @@
+/* Planner page: month calendar + selected day. */
+
+/* Platform accent colors (left border of cards and targets). */
+.platform-accent--instagram { --platform-color: var(--color-instagram); }
+.platform-accent--tiktok { --platform-color: var(--color-tiktok); }
+.platform-accent--youtube { --platform-color: var(--color-youtube); }
+.platform-accent--facebook { --platform-color: var(--color-facebook); }
+
+/* ---------- Toolbar ---------- */
+
+.planner__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.planner__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.planner__range {
+  min-width: 190px;
+  font-size: 18px;
+  text-align: center;
+}
+
+/* ---------- Layout: month + selected day ---------- */
+
+.planner__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-4);
+}
+
+/* ---------- Month grid ---------- */
+
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.month__weekday {
+  padding: var(--space-1) 0 var(--space-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.month__day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  aspect-ratio: 1 / 0.85;
+  min-height: 56px;
+  padding: var(--space-2);
+  text-align: left;
+  background: var(--color-bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.month__day:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.month__day.is-outside {
+  opacity: 0.35;
+}
+
+.month__number {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.month__day.is-today .month__number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin: -2px 0 0 -4px;
+  color: #1a1206;
+  background: var(--color-accent);
+  border-radius: 999px;
+}
+
+.month__day.is-selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.month__dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.month__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--platform-color);
+}
+
+.month__more {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* ---------- Selected day panel ---------- */
+
+.day-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.day-panel__title {
+  font-size: 17px;
+}
+
+.day-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.day-panel__empty {
+  padding: var(--space-5) 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* ---------- Publication card ---------- */
+
+.pub-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2);
+  text-align: left;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--platform-color, var(--color-border));
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.pub-card:hover {
+  border-color: var(--color-text-muted);
+  border-left-color: var(--platform-color, var(--color-border));
+}
+
+.pub-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.pub-card__time {
+  font-weight: 700;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pub-card__name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pub-card__project {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.pub-card .badge {
+  font-size: 11px;
+}
+
+.pub-card__caption {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.pub-card--published {
+  background: rgba(76, 195, 138, 0.08);
+}
+
+.pub-card--cancelled {
+  opacity: 0.5;
+}
+
+.pub-card--cancelled .pub-card__name {
+  text-decoration: line-through;
+}
+
+.pub-card--draft {
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+/* ---------- Drafts ---------- */
+
+.planner__drafts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-2);
+}
+
+/* ---------- Schedule form: networks ---------- */
+
+.targets {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.targets__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: 6px;
+}
+
+.target {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--platform-color);
+  border-radius: var(--radius-md);
+}
+
+.target__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.target__toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+}
+
+.target__format:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- Edit form: status choices ---------- */
+
+.status-choices__options--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.status-choice--draft:has(input:checked) {
+  color: var(--color-text);
+  border-color: var(--color-status-draft);
+  background: var(--color-surface-raised);
+}
+
+.status-choice--scheduled:has(input:checked) {
+  color: var(--color-status-scheduled);
+  border-color: var(--color-status-scheduled);
+  background: rgba(90, 169, 230, 0.12);
+}
+
+.status-choice--cancelled:has(input:checked) {
+  color: var(--color-status-cancelled);
+  border-color: var(--color-status-cancelled);
+  background: rgba(224, 71, 91, 0.1);
+}
+
+/* Published uses the same look in inventory and planner. */
+.status-choice--published:has(input:checked) {
+  color: var(--color-status-published);
+  border-color: var(--color-status-published);
+  background: rgba(76, 195, 138, 0.12);
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1100px) {
+  .planner__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .targets__list,
+  .status-choices__options--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .planner__range {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .month {
+    padding: var(--space-2);
+    gap: 2px;
+  }
+
+  .month__day {
+    min-height: 44px;
+    padding: 4px;
+  }
+
+  .month__dot {
+    width: 6px;
+    height: 6px;
+  }
+}

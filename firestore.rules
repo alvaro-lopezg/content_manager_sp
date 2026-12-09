@@ -1,0 +1,166 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Access ----------
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Access list managed by hand in the Firebase console: one document per member,
+    // document ID = Google account email in lowercase.
+    function isAllowedUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/allowedUsers/$(request.auth.token.email.lower()));
+    }
+
+    function optionalString(data, field) {
+      return !(field in data) || data[field] is string;
+    }
+
+    function optionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    match /allowedUsers/{email} {
+      allow get: if isSignedIn() && request.auth.token.email.lower() == email;
+      allow list, write: if false;
+    }
+
+    // ---------- settings ----------
+    // settings/drive: root Drive folder used by the sync.
+
+    match /settings/{settingId} {
+      allow read: if isAllowedUser();
+      allow write: if isAllowedUser()
+        && settingId == 'drive'
+        && request.resource.data.keys().hasOnly(['rootFolderId', 'rootFolderName', 'lastSyncAt', 'updatedAt'])
+        && request.resource.data.rootFolderId is string
+        && request.resource.data.rootFolderId.matches('^[A-Za-z0-9_-]{10,}$')
+        && request.resource.data.rootFolderName is string
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // ---------- projects ----------
+    // Created by the Drive sync; edited in the Projects module.
+
+    function isValidProject(data) {
+      return data.keys().hasOnly(['name', 'code', 'type', 'description', 'status', 'driveFolderId', 'inDrive', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.code is string && data.code.matches('^[A-Z0-9_]{2,40}$')
+        && data.type in ['SINGLE', 'EP', 'ALBUM', 'SERIES']
+        && data.description is string && data.description.size() <= 500
+        && data.status in ['ACTIVE', 'ARCHIVED']
+        && optionalString(data, 'driveFolderId')
+        && optionalBool(data, 'inDrive');
+    }
+
+    match /projects/{projectId} {
+      allow read: if isAllowedUser();
+      allow create: if isAllowedUser()
+        && isValidProject(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      // code is immutable: it matches the Drive folder name.
+      allow update: if isAllowedUser()
+        && isValidProject(request.resource.data)
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      // Deleted by the Drive sync when the folder disappears.
+      allow delete: if isAllowedUser();
+    }
+
+    // ---------- content ----------
+    // Document ID = Google Drive file ID. Drive-owned fields are written by the sync;
+    // description and status are edited by hand.
+
+    function isValidContent(data) {
+      return data.keys().hasOnly([
+          'name', 'code', 'fileName', 'projectId', 'type', 'driveFileId', 'driveUrl', 'mimeType',
+          'driveModifiedTime', 'description', 'status', 'inDrive', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() <= 300
+        && data.code is string && data.code.size() <= 100
+        && data.fileName is string && data.fileName.size() <= 300
+        && data.projectId is string && data.projectId.size() > 0
+        && data.type in ['REEL', 'BTS', 'PHOTO', 'COVER']
+        && data.driveFileId is string
+        && data.driveUrl is string && data.driveUrl.matches('^https://(drive|docs)[.]google[.]com/.*')
+        && data.mimeType is string
+        && data.driveModifiedTime is string
+        && data.description is string && data.description.size() <= 1000
+        && data.status in ['PENDING', 'PUBLISHED', 'DISCARDED']
+        && data.inDrive is bool;
+    }
+
+    match /content/{contentId} {
+      allow read: if isAllowedUser();
+      allow create: if isAllowedUser()
+        && isValidContent(request.resource.data)
+        && request.resource.data.driveFileId == contentId
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAllowedUser()
+        && isValidContent(request.resource.data)
+        && request.resource.data.driveFileId == resource.data.driveFileId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      // Deleted by the Drive sync when the file disappears (its publications are deleted in the same run).
+      allow delete: if isAllowedUser();
+    }
+
+    // ---------- publications ----------
+    // One document = one content item on one network. Platforms and formats mirror PLATFORMS in constants.js.
+
+    function isValidPlatformFormat(platform, format) {
+      return (platform == 'INSTAGRAM' && format in ['REEL', 'POST', 'CAROUSEL', 'STORY'])
+        || (platform == 'TIKTOK' && format in ['VIDEO', 'CAROUSEL'])
+        || (platform == 'YOUTUBE' && format in ['SHORT', 'VIDEO'])
+        || (platform == 'FACEBOOK' && format in ['REEL', 'POST', 'STORY']);
+    }
+
+    function isValidPublication(data) {
+      return data.keys().hasOnly([
+          'contentId', 'projectId', 'platform', 'format', 'status', 'scheduledAt', 'publishedAt',
+          'caption', 'hashtags', 'publicationUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.contentId is string
+        && data.projectId is string
+        && isValidPlatformFormat(data.platform, data.format)
+        && data.status in ['DRAFT', 'SCHEDULED', 'PUBLISHED', 'CANCELLED']
+        && (data.scheduledAt == null || data.scheduledAt is timestamp)
+        && (data.publishedAt == null || data.publishedAt is timestamp)
+        && (data.status != 'SCHEDULED' || data.scheduledAt is timestamp)
+        && (data.status != 'PUBLISHED' || (data.publishedAt is timestamp && data.scheduledAt is timestamp))
+        && data.caption is string && data.caption.size() <= 2200
+        && data.hashtags is list && data.hashtags.size() <= 30
+        && (data.publicationUrl == null
+            || (data.publicationUrl is string && data.publicationUrl.size() <= 500 && data.publicationUrl.matches('^https://.+')));
+    }
+
+    match /publications/{publicationId} {
+      allow read: if isAllowedUser();
+      // New publications only for content that exists, is in Drive, is not discarded, and belongs to the given project.
+      allow create: if isAllowedUser()
+        && isValidPublication(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/content/$(request.resource.data.contentId))
+        && get(/databases/$(database)/documents/content/$(request.resource.data.contentId)).data.projectId == request.resource.data.projectId
+        && get(/databases/$(database)/documents/content/$(request.resource.data.contentId)).data.inDrive == true
+        && get(/databases/$(database)/documents/content/$(request.resource.data.contentId)).data.status != 'DISCARDED';
+      // The content, project and network never change. Deleted only by the Drive sync, with its content.
+      allow update: if isAllowedUser()
+        && isValidPublication(request.resource.data)
+        && request.resource.data.contentId == resource.data.contentId
+        && request.resource.data.projectId == resource.data.projectId
+        && request.resource.data.platform == resource.data.platform
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAllowedUser();
+    }
+  }
+}

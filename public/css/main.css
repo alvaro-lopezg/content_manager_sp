@@ -1,0 +1,112 @@
+/* Design tokens, reset and base typography. */
+
+:root {
+  --color-bg: #0d0c10;
+  --color-surface: #16141b;
+  --color-surface-raised: #1e1b25;
+  --color-border: #2a2632;
+  --color-text: #ece8f1;
+  --color-text-muted: #9a94a6;
+
+  /* Brand: brass (jazz/funk) + pill red */
+  --color-accent: #f0a83a;
+  --color-accent-soft: rgba(240, 168, 58, 0.12);
+  --color-pill: #e0475b;
+
+  /* Status */
+  --color-status-draft: #9a94a6;
+  --color-status-scheduled: #5aa9e6;
+  --color-status-published: #4cc38a;
+  --color-status-cancelled: #e0475b;
+  --color-status-ready: #4cc38a;
+  --color-status-archived: #6f6a7a;
+
+  /* Platforms */
+  --color-instagram: #e1306c;
+  --color-tiktok: #25f4ee;
+  --color-youtube: #ff3344;
+  --color-facebook: #4c8dff;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --sidebar-width: 248px;
+  --navbar-height: 64px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.text-muted {
+  color: var(--color-text-muted);
+}

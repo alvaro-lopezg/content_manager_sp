@@ -1,0 +1,47 @@
+/* Sign-in and access screens. */
+
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.auth-card {
+  width: min(380px, 100%);
+  text-align: center;
+  padding: var(--space-6);
+}
+
+.auth-card__logo {
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-3);
+}
+
+.auth-card__title {
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auth-card__subtitle {
+  margin-bottom: var(--space-5);
+  color: var(--color-text-muted);
+}
+
+.auth-card__message {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.auth-card__button {
+  width: 100%;
+}
+
+.auth-card__error {
+  margin-top: var(--space-3);
+  font-size: 13px;
+  color: var(--color-status-cancelled);
+}

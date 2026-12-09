@@ -1,0 +1,54 @@
+# Reglas de negocio
+
+## Estados del contenido
+
+| Estado | Significado |
+|---|---|
+| PENDING | Por publicar |
+| PUBLISHED | Publicado |
+| DISCARDED | Descartado (no se va a usar) |
+
+Se puede marcar a mano en el Inventario, y el Planificador lo actualiza solo:
+- Cuando una publicación pasa a Publicada, la pieza pasa a **Publicado** (con la primera red basta).
+- Si ninguna publicación de la pieza queda Publicada y la pieza estaba en Publicado, vuelve a **Por publicar**.
+- Descartado solo cambia si una de sus publicaciones se marca Publicada.
+
+Valores anteriores (`READY`, `ARCHIVED`) se leen como Por publicar / Descartado, y la siguiente sincronización los reescribe.
+
+## Estados de publicación
+
+| Estado | Significado |
+|---|---|
+| DRAFT | Borrador (puede no tener fecha) |
+| SCHEDULED | Tiene fecha y hora |
+| PUBLISHED | Ya fue publicada |
+| CANCELLED | Cancelada |
+
+## Reglas de publicaciones
+
+1. Una publicación = una pieza en una red con un formato válido para esa red. Programar en varias redes crea una publicación por red.
+2. Cada publicación tiene su propio estado, fecha, caption y hashtags. Publicar en Instagram no cambia TikTok.
+3. `SCHEDULED` exige fecha y hora. `PUBLISHED` exige fecha de publicación; si no tenía fecha programada, se usa esa.
+4. Solo se programan piezas que siguen en Drive y no están descartadas. Una pieza ya publicada se puede programar en otra red.
+5. Una publicación programada con fecha pasada no se marca publicada sola: se marca a mano.
+6. Contenido, proyecto y red de una publicación no cambian después de crearla. Desde la app no se borran; se cancelan (ver regla 7 de Drive).
+7. La app no publica en las redes; solo planifica y registra.
+
+## Sincronización con Drive
+
+1. Solo ocurre al presionar "Sincronizar con Drive". La app solo lee; nunca modifica Drive.
+1b. La carpeta raíz siempre es la llamada `Content_tracker`. La cuenta con la que entras debe tener acceso a ella (dueña, compartida o unidad compartida). Si ve cero o más de una, la sincronización se detiene con un mensaje.
+2. Cada subcarpeta de la raíz con nombre válido (`^[A-Z0-9_]{2,40}$`) es un proyecto. Si ya existe un proyecto con ese código, se vincula; si no, se crea.
+3. Dentro de cada proyecto solo se leen REELS, BTS, PHOTOS y COVERS (sin importar mayúsculas). Solo se importan los archivos directamente dentro de ellas.
+4. Lo que no sigue la convención se reporta como advertencia y no se importa.
+5. Sincronizar dos veces sin cambios en Drive no escribe nada.
+6. Si un archivo se mueve o renombra en Drive, se actualiza su registro (conserva descripción, estado y publicaciones).
+7. Si un archivo o carpeta desaparece de Drive, la siguiente sincronización lo borra de la app, junto con las publicaciones de ese archivo (también las publicadas). Si la carpeta raíz aparece sin ningún proyecto, la sincronización se detiene y no borra nada.
+
+## Convención de Google Drive
+
+```
+Content_tracker/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>
+```
+
+Ejemplos de archivo: `UB_R01_Fragmento_1.mp4`, `UB_BTS_01.mp4`, `UB_PH_01.jpg`, `UB_COVER.jpg`.
