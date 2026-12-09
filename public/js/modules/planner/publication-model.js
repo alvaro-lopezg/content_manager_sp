@@ -86,3 +86,45 @@ export function nextContentStatus(currentContentStatus, publicationStatuses) {
   if (!anyPublished && currentContentStatus === CONTENT_STATUS.PUBLISHED) return CONTENT_STATUS.PENDING;
   return null;
 }
+
+// ---------- "Today" view ----------
+
+// Text to paste in the social network: caption, a blank line, then the hashtags.
+export function buildCopyText(publication) {
+  const hashtags = (publication.hashtags ?? []).join(' ');
+  return [publication.caption ?? '', hashtags].filter(Boolean).join('\n\n');
+}
+
+/**
+ * Splits publications for the "Today" view.
+ * overdue: still SCHEDULED for a day before today (nobody marked them).
+ * today:   scheduled for today, except cancelled ones; pending first, then by time.
+ */
+export function selectTodayPublications(publications, now = new Date()) {
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const byTime = (a, b) => a.scheduledAt - b.scheduledAt;
+  const isDone = (publication) => publication.status === PUBLICATION_STATUS.PUBLISHED;
+
+  const overdue = publications
+    .filter((publication) => publication.status === PUBLICATION_STATUS.SCHEDULED && publication.scheduledAt && publication.scheduledAt < dayStart)
+    .sort(byTime);
+  const today = publications
+    .filter((publication) => publication.status !== PUBLICATION_STATUS.CANCELLED && publication.scheduledAt >= dayStart && publication.scheduledAt < dayEnd)
+    .sort((a, b) => isDone(a) - isDone(b) || byTime(a, b));
+
+  return { overdue, today };
+}
+
+// Input for updatePublication that marks a publication as published now, keeping everything else.
+export function markPublishedInput(publication, publicationUrl, now = new Date()) {
+  return {
+    format: publication.format,
+    status: PUBLICATION_STATUS.PUBLISHED,
+    scheduledAt: publication.scheduledAt,
+    publishedAt: now,
+    caption: publication.caption,
+    hashtagsText: (publication.hashtags ?? []).join(' '),
+    publicationUrl,
+  };
+}

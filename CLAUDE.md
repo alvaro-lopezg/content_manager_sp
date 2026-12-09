@@ -44,6 +44,7 @@ Do not introduce React, Angular, Vue, Next.js, TypeScript, npm build steps, or u
 - **Deploy rules** with `firebase deploy --only firestore`.
 - **No mock data:** every view reads Firestore.
 - **Planner** (`js/modules/planner/`): `publication-model.js` holds the pure rules (validation, hashtags, `nextContentStatus`); `publication-service.js` writes a publication and its content status in one batch.
+- **Hoy** (`#/today`, `js/modules/planner/today.js`): phone-first list of today's and overdue publications (open in Drive, copy caption, mark published). It lives in the planner module because it reuses its service and rules.
 
 ## Architecture Principles
 
@@ -104,6 +105,7 @@ See `docs/roadmap.md` for current status.
 3. Content Inventory ✅: Drive folders → content, status Por publicar / Publicado / Descartado
 4. Publication Planner: month calendar (click a day to see it and schedule on it), one publication per network + format; publishing updates content status automatically
 5. Dashboard ✅ (real data: active projects, available content, published content)
+6. Hoy (mobile publishing view): today's and overdue publications, copy caption, mark published with link
 
 Publication History was removed from scope (Dec 2026).
 

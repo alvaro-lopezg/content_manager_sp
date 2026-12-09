@@ -14,8 +14,9 @@ URL: https://soul-in-pill-cm.web.app
    ```
 2. **Inventario.** El botón "Sincronizar con Drive" lee la carpeta y registra proyectos y archivos. Solo lee: nunca modifica Drive. Lo que no sigue la estructura se reporta y no se importa. Lo que se borra de Drive desaparece de la app (con sus publicaciones) en la siguiente sincronización. Cada pieza tiene un estado: **Por publicar**, **Publicado** o **Descartado**, y notas.
 3. **Planificador.** Calendario mensual. Clic en un día para ver lo que tiene o programar en ese día: eliges una pieza, una o varias redes (Instagram, TikTok, YouTube, Facebook) con su formato, hora, caption y hashtags. Se crea una publicación por red.
-4. **Publicar.** La app no publica en las redes. Cuando publicas, marcas la publicación como **Publicada** (con el enlace al post) y la pieza pasa sola a **Publicado** en el Inventario.
-5. **Dashboard.** Proyectos activos, contenido disponible (por publicar) y contenido publicado.
+4. **Hoy.** Pensada para el celular: lo que toca publicar hoy y lo atrasado. Cada tarjeta tiene **Abrir en Drive** (para descargar o compartir el archivo), **Copiar caption** (caption + hashtags) y **Marcar publicada** con el enlace del post.
+5. **Publicar.** La app no publica en las redes. Cuando publicas, marcas la publicación como **Publicada** (con el enlace al post) y la pieza pasa sola a **Publicado** en el Inventario.
+6. **Dashboard.** Proyectos activos, contenido disponible (por publicar) y contenido publicado.
 
 **Acceso:** login con Google. Solo entran las cuentas registradas en `allowedUsers`; las reglas de Firestore bloquean al resto.
 

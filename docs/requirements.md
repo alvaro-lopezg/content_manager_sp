@@ -23,6 +23,7 @@ Aplicación web personal para administrar, organizar y planificar el contenido a
 | 3 | Content Inventory | Sincronizar con la carpeta `Content_tracker` de Drive (botón). Vista en dos niveles: carpetas de proyecto → contenido por tipo. Clic en una pieza: estado (Por publicar / Publicado / Descartado) y notas. Solo lista; no se editan proyectos. |
 | 4 | Publication Planner | Calendario mensual: clic en un día para ver lo que tiene y programar en ese día. Programar una pieza en varias redes (una publicación por red, con formato), fecha, caption, hashtags. Marcar Publicada actualiza la pieza a Publicado. |
 | 5 | Dashboard | Proyectos activos (carpetas en Drive), contenido disponible (por publicar) y contenido publicado. |
+| 6 | Hoy | Vista para el celular con las publicaciones de hoy y las atrasadas (programadas en días anteriores y sin marcar). Abrir el archivo en Drive, copiar caption + hashtags y marcar publicada con enlace opcional. |
 
 ## Fuera de alcance (por ahora)
 

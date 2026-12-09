@@ -10,6 +10,13 @@ export const ROUTES = Object.freeze([
     load: () => import('./modules/dashboard/dashboard.js'),
   },
   {
+    path: 'today',
+    label: 'Hoy',
+    title: 'Hoy',
+    icon: 'today',
+    load: () => import('./modules/planner/today.js'),
+  },
+  {
     path: 'inventory',
     label: 'Inventario',
     title: 'Inventario de contenido',

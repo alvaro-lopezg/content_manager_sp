@@ -7,6 +7,7 @@
 | 3 | Content Inventory | ✅ Sincronización con Drive probada. Vista por carpetas y estados pendientes de prueba |
 | 4 | Publication Planner | Implementado, pendiente de prueba |
 | 5 | Dashboard | Implementado con datos reales, pendiente de prueba |
+| 6 | Hoy (vista móvil) | Implementado, pendiente de prueba |
 
 Historial de publicaciones: eliminado del alcance.
 

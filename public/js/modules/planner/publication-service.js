@@ -60,6 +60,7 @@ export async function loadLibrary() {
       id: snapshot.id,
       name: data.name,
       fileName: data.fileName ?? '',
+      driveUrl: data.driveUrl ?? '',
       projectId: data.projectId,
       type: data.type,
       status: normalizeContentStatus(data.status),
@@ -75,6 +76,12 @@ export async function listPublicationsBetween(start, end) {
     query(collection(db, PUBLICATIONS), where('scheduledAt', '>=', start), where('scheduledAt', '<', end)),
   );
   return snapshot.docs.map(toPublication).sort((a, b) => a.scheduledAt - b.scheduledAt);
+}
+
+// All publications still waiting to be published (used to find overdue ones).
+export async function listScheduled() {
+  const snapshot = await getDocs(query(collection(db, PUBLICATIONS), where('status', '==', PUBLICATION_STATUS.SCHEDULED)));
+  return snapshot.docs.map(toPublication);
 }
 
 export async function listDrafts() {
