@@ -1,51 +1,32 @@
 import { describeFirestoreError } from '../../firebase/firestore.js';
-import { CONTENT_STATUS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
+import { CONTENT_TYPE_LABELS, PLATFORMS, songLabel } from '../../utils/constants.js';
+import { formatDayMonth } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
 import { loadDashboardData } from './dashboard-service.js';
-
-const LIST_LIMIT = 8;
+import { buildSummary, buildPublicationSummary, LIST_LIMIT } from './dashboard-model.js';
 
 export async function render(container) {
   try {
-    const { projects, content } = await loadDashboardData();
-    renderDashboard(container, buildSummary(projects, content));
+    const { projects, content, publications } = await loadDashboardData();
+    renderDashboard(container, {
+      ...buildSummary(projects, content),
+      posts: buildPublicationSummary(publications),
+      contentById: new Map(content.map((item) => [item.id, item])),
+    });
   } catch (error) {
     console.error('Loading dashboard failed:', error);
     container.innerHTML = `<p class="error-state">${escapeHtml(describeFirestoreError(error))}</p>`;
   }
 }
 
-// ---------- Data shaping (pure) ----------
-
-// Active projects = folders currently in Drive. Available content = "Por publicar" and still in Drive.
-function buildSummary(projects, content) {
-  const activeProjects = projects.filter((project) => project.inDrive).sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
-  const byProjectThenFile = (a, b) =>
-    (projectNames.get(a.projectId) ?? '').localeCompare(projectNames.get(b.projectId) ?? '', 'es') ||
-    a.fileName.localeCompare(b.fileName, 'es');
-
-  const available = content
-    .filter((item) => item.status === CONTENT_STATUS.PENDING && item.inDrive)
-    .sort(byProjectThenFile);
-  const published = content
-    .filter((item) => item.status === CONTENT_STATUS.PUBLISHED)
-    .sort(byProjectThenFile);
-
-  const countsByProject = new Map(activeProjects.map((project) => [project.id, { available: 0, published: 0 }]));
-  available.forEach((item) => countsByProject.get(item.projectId) && (countsByProject.get(item.projectId).available += 1));
-  published.forEach((item) => countsByProject.get(item.projectId) && (countsByProject.get(item.projectId).published += 1));
-
-  return { activeProjects, available, published, projectNames, countsByProject };
-}
-
 // ---------- Rendering ----------
 
-function renderStatCards({ activeProjects, available, published }) {
+function renderStatCards({ activeProjects, available, published, posts }) {
   const cards = [
     { modifier: 'projects', label: 'Proyectos activos', value: activeProjects.length, hint: 'Carpetas en Drive' },
-    { modifier: 'content', label: 'Contenido disponible', value: available.length, hint: 'Por publicar' },
-    { modifier: 'published', label: 'Publicadas', value: published.length, hint: 'Marcadas como publicado' },
+    { modifier: 'content', label: 'Contenido disponible', value: available.length, hint: 'Piezas por publicar' },
+    { modifier: 'published', label: 'Piezas publicadas', value: published.length, hint: 'Archivos ya usados' },
+    { modifier: 'posts', label: 'Publicaciones', value: posts.thisMonth, hint: `Este mes · ${posts.total} en total` },
   ];
   return cards
     .map(
@@ -110,6 +91,33 @@ function renderContentPanel(items, projectNames, emptyMessage) {
   return `<ul class="dashboard-list">${rows}</ul>${renderMoreLink(items.length)}`;
 }
 
+function renderPostsPanel({ posts, contentById, projectNames }) {
+  if (posts.total === 0) return '<p class="empty-state">Todavía no hay publicaciones marcadas como publicadas.</p>';
+  const rows = posts.recent
+    .map((publication) => {
+      const firstPiece = contentById.get(publication.contentIds[0]);
+      const extraFiles = publication.contentIds.length - 1;
+      const platform = PLATFORMS[publication.platform];
+      const date = publication.publishedAt ?? publication.scheduledAt;
+      return `
+        <li>
+          <a class="dashboard-list__item platform-accent--${publication.platform.toLowerCase()}" href="#/history">
+            <span class="dashboard-list__text">
+              <span class="table__primary">${escapeHtml(firstPiece?.name ?? 'Pieza no encontrada')}${extraFiles > 0 ? ` +${extraFiles}` : ''}</span>
+              <span class="table__secondary">${escapeHtml([projectNames.get(publication.projectId), songLabel(firstPiece)].filter(Boolean).join(' · '))}</span>
+            </span>
+            <span class="dashboard-list__meta">
+              <span class="dashboard-post__platform">${escapeHtml(platform?.name ?? publication.platform)} · ${escapeHtml(platform?.formats[publication.format] ?? publication.format)}</span>
+              <span class="dashboard-post__date">${formatDayMonth(date)}</span>
+            </span>
+          </a>
+        </li>`;
+    })
+    .join('');
+  const more = posts.total > LIST_LIMIT ? `y ${posts.total - LIST_LIMIT} más · ` : '';
+  return `<ul class="dashboard-list">${rows}</ul><p class="dashboard-list__more">${more}<a href="#/history">Ver historial</a></p>`;
+}
+
 function renderDashboard(container, summary) {
   container.innerHTML = `
     <section class="page-header">
@@ -137,10 +145,18 @@ function renderDashboard(container, summary) {
 
       <section class="card">
         <header class="card__header">
-          <h2 class="card__title">Publicadas</h2>
+          <h2 class="card__title">Piezas publicadas</h2>
           <span class="card__meta">${summary.published.length}</span>
         </header>
         ${renderContentPanel(summary.published, summary.projectNames, 'Todavía no hay contenido marcado como publicado.')}
+      </section>
+
+      <section class="card">
+        <header class="card__header">
+          <h2 class="card__title">Últimas publicaciones</h2>
+          <span class="card__meta">${summary.posts.total}</span>
+        </header>
+        ${renderPostsPanel(summary)}
       </section>
     </div>
   `;

@@ -155,3 +155,36 @@ export function markPublishedInput(publication, publicationUrl, now = new Date()
     publicationUrl,
   };
 }
+
+// ---------- History ----------
+
+// When a post went out: its publication date, or its slot for older records without one.
+export function publicationDate(publication) {
+  return publication.publishedAt ?? publication.scheduledAt ?? null;
+}
+
+/**
+ * Published publications for the history, newest first, grouped by month.
+ * filters: { platform: '' | code, projectId: '' | id }
+ * Returns [{ monthDate, publications }].
+ */
+export function groupPublishedByMonth(publications, { platform = '', projectId = '' } = {}) {
+  const published = publications
+    .filter(
+      (publication) =>
+        publication.status === PUBLICATION_STATUS.PUBLISHED &&
+        publicationDate(publication) &&
+        (!platform || publication.platform === platform) &&
+        (!projectId || publication.projectId === projectId),
+    )
+    .sort((a, b) => publicationDate(b) - publicationDate(a));
+
+  const groups = new Map();
+  for (const publication of published) {
+    const date = publicationDate(publication);
+    const key = `${date.getFullYear()}-${date.getMonth()}`;
+    if (!groups.has(key)) groups.set(key, { monthDate: new Date(date.getFullYear(), date.getMonth(), 1), publications: [] });
+    groups.get(key).publications.push(publication);
+  }
+  return [...groups.values()];
+}

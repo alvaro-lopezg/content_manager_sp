@@ -30,6 +30,13 @@ export const ROUTES = Object.freeze([
     icon: 'planner',
     load: () => import('./modules/planner/planner.js'),
   },
+  {
+    path: 'history',
+    label: 'Historial',
+    title: 'Historial de publicaciones',
+    icon: 'history',
+    load: () => import('./modules/planner/history.js'),
+  },
 ]);
 
 export const DEFAULT_ROUTE = ROUTES[0];

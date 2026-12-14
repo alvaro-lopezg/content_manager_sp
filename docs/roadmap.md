@@ -8,8 +8,9 @@
 | 4 | Publication Planner | Implementado, pendiente de prueba |
 | 5 | Dashboard | Implementado con datos reales, pendiente de prueba |
 | 6 | Hoy (vista móvil) | Implementado, pendiente de prueba |
+| 7 | Historial + publicaciones en Dashboard | Implementado, pendiente de prueba |
 
-Historial de publicaciones: eliminado del alcance.
+Historial de publicaciones: se quitó del alcance en dic 2026 y volvió como fase 7 (por publicación, no por archivo).
 
 Primer MVP completo (dic 2026): login, Inventario sincronizado con la carpeta `Content_tracker` de Drive, Planificador mensual y Dashboard.
 

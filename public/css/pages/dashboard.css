@@ -2,7 +2,7 @@
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4);
   margin-bottom: var(--space-5);
 }
@@ -42,10 +42,11 @@
 .stat-card--projects { --stat-color: var(--color-pill); }
 .stat-card--content { --stat-color: var(--color-accent); }
 .stat-card--published { --stat-color: var(--color-status-published); }
+.stat-card--posts { --stat-color: var(--color-status-scheduled); }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
   align-items: start;
 }
@@ -103,6 +104,12 @@
 }
 
 @media (max-width: 1100px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
   .dashboard-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -112,4 +119,20 @@
   .stats-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ---------- Recent posts ---------- */
+
+.dashboard-post__platform {
+  color: var(--platform-color, var(--color-text-muted));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dashboard-post__date {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }

@@ -57,6 +57,10 @@ En **Hoy** está lo que toca publicar hoy y lo que quedó atrasado. En cada tarj
 
 Al marcar una publicación, la pieza queda como **Publicado** en el Inventario. Tip: agrega la app a la pantalla de inicio del celular.
 
-## 5. Dashboard
+## 5. Historial
 
-Resume los proyectos activos, el contenido disponible para publicar y lo ya publicado.
+Todo lo que ya salió, **por publicación** (un carrusel cuenta como una), del más reciente al más antiguo y agrupado por mes. Puedes filtrar por red o proyecto, abrir el post con **↗** o tocar una fila para corregir el enlace o la fecha.
+
+## 6. Dashboard
+
+Resume los proyectos activos, el contenido disponible, las piezas ya usadas, cuántas publicaciones salieron este mes y las últimas publicaciones.

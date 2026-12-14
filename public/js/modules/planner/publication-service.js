@@ -108,6 +108,11 @@ export async function migrateLegacyPublications() {
   return snapshot.size;
 }
 
+export async function listPublished() {
+  const snapshot = await getDocs(query(collection(db, PUBLICATIONS), where('status', '==', PUBLICATION_STATUS.PUBLISHED)));
+  return snapshot.docs.map(toPublication);
+}
+
 export async function listDrafts() {
   const snapshot = await getDocs(query(collection(db, PUBLICATIONS), where('status', '==', PUBLICATION_STATUS.DRAFT)));
   return snapshot.docs.map(toPublication);
