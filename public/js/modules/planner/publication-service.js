@@ -147,15 +147,18 @@ export async function createPublications(shared, targets) {
   return documents.length;
 }
 
-// New status of one piece, given the new status of the publication being saved.
+// New status of one piece, given the new status of the publication being saved
+// (newStatus = null when the publication is being deleted).
 async function contentStatusChangeFor(contentId, publication, newStatus) {
   const [contentSnapshot, siblingsSnapshot] = await Promise.all([
     getDoc(doc(db, 'content', contentId)),
     getDocs(query(collection(db, PUBLICATIONS), where('contentIds', 'array-contains', contentId))),
   ]);
   if (!contentSnapshot.exists()) return null;
-  const statuses = siblingsSnapshot.docs.map((sibling) => (sibling.id === publication.id ? newStatus : sibling.data().status));
-  if (!siblingsSnapshot.docs.some((sibling) => sibling.id === publication.id)) statuses.push(newStatus);
+  const statuses = siblingsSnapshot.docs
+    .map((sibling) => (sibling.id === publication.id ? newStatus : sibling.data().status))
+    .filter(Boolean);
+  if (newStatus && !siblingsSnapshot.docs.some((sibling) => sibling.id === publication.id)) statuses.push(newStatus);
   const status = nextContentStatus(normalizeContentStatus(contentSnapshot.data().status), statuses);
   return status ? { ref: contentSnapshot.ref, status } : null;
 }
@@ -183,6 +186,25 @@ export async function updatePublication(publication, input) {
       batch.update(change.ref, { status: change.status, updatedAt: serverTimestamp() });
       contentStatusChange = change.status;
     }
+  }
+
+  await batch.commit();
+  return { contentStatusChange };
+}
+
+/**
+ * Deletes one publication for good. Its pieces' status is recalculated in the same batch:
+ * deleting the only published publication of a piece moves it back to "Por publicar".
+ */
+export async function deletePublication(publication) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, PUBLICATIONS, publication.id));
+
+  let contentStatusChange = null;
+  const changes = await Promise.all(publication.contentIds.map((contentId) => contentStatusChangeFor(contentId, publication, null)));
+  for (const change of changes.filter(Boolean)) {
+    batch.update(change.ref, { status: change.status, updatedAt: serverTimestamp() });
+    contentStatusChange = change.status;
   }
 
   await batch.commit();

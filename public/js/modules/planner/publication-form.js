@@ -4,7 +4,7 @@ import { describeFirestoreError } from '../../firebase/firestore.js';
 import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
 import { toDateKey, toTimeKey, parseDateKey } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
-import { createPublications, updatePublication, PublicationValidationError } from './publication-service.js';
+import { createPublications, updatePublication, deletePublication, PublicationValidationError } from './publication-service.js';
 import { isSchedulable, validateContentSelection, formatsForFileCount, PUBLICATION_LIMITS } from './publication-model.js';
 
 const DEFAULT_TIME = '19:00';
@@ -339,7 +339,18 @@ export function openPublicationForm({ publication, contentItems, projectName, on
 
         ${renderCaptionFields(publication.caption, publication.hashtags)}
 
-        <footer class="form__actions">
+        <div class="delete-confirm" data-delete-confirm hidden>
+          <p>Se borrará esta publicación de ${escapeHtml(platform?.name ?? publication.platform)}. No se puede recuperar.${
+            publication.status === PUBLICATION_STATUS.PUBLISHED ? ' Si era la única publicada de su pieza, la pieza vuelve a "Por publicar".' : ''
+          }</p>
+          <div class="delete-confirm__actions">
+            <button type="button" class="button button--ghost" data-delete-cancel>No borrar</button>
+            <button type="button" class="button button--danger" data-delete-confirm-button>Eliminar publicación</button>
+          </div>
+        </div>
+
+        <footer class="form__actions" data-form-actions>
+          <button type="button" class="button button--ghost button--danger-text form__actions-start" data-delete>Eliminar</button>
           <button type="button" class="button button--ghost" data-modal-close>Cancelar</button>
           <button type="submit" class="button button--primary">Guardar</button>
         </footer>
@@ -353,6 +364,35 @@ export function openPublicationForm({ publication, contentItems, projectName, on
   form.addEventListener('change', (event) => event.target.name === 'status' && togglePublishedFields());
   togglePublishedFields();
   form.querySelector('input[name="status"]:checked')?.focus();
+
+  // Two-step delete: the first click asks for confirmation inside the form.
+  const deleteConfirm = form.querySelector('[data-delete-confirm]');
+  const formActions = form.querySelector('[data-form-actions]');
+  const showDeleteConfirm = (isVisible) => {
+    deleteConfirm.hidden = !isVisible;
+    formActions.hidden = isVisible;
+    (isVisible ? deleteConfirm.querySelector('[data-delete-cancel]') : formActions.querySelector('[data-delete]')).focus();
+  };
+  form.querySelector('[data-delete]').addEventListener('click', () => showDeleteConfirm(true));
+  form.querySelector('[data-delete-cancel]').addEventListener('click', () => showDeleteConfirm(false));
+  form.querySelector('[data-delete-confirm-button]').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const { contentStatusChange } = await deletePublication(publication);
+      close();
+      notify(
+        contentStatusChange
+          ? `Publicación eliminada. La pieza quedó como "${CONTENT_STATUS_LABELS[contentStatusChange]}".`
+          : 'Publicación eliminada.',
+      );
+      onSaved();
+    } catch (error) {
+      console.error('Deleting publication failed:', error);
+      notify(describeFirestoreError(error), 'error');
+      button.disabled = false;
+    }
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

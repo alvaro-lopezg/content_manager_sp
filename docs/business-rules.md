@@ -32,7 +32,7 @@ Valores anteriores (`READY`, `ARCHIVED`) se leen como Por publicar / Descartado,
 3. `SCHEDULED` exige fecha y hora. `PUBLISHED` exige fecha de publicación; si no tenía fecha programada, se usa esa.
 4. Solo se programan piezas que siguen en Drive y no están descartadas. Una pieza ya publicada se puede programar en otra red.
 5. Una publicación programada con fecha pasada no se marca publicada sola: se marca a mano.
-6. Piezas, proyecto y red de una publicación no cambian después de crearla (salvo que la sincronización quite un archivo borrado). Desde la app no se borran; se cancelan (ver regla 7 de Drive).
+6. Piezas, proyecto y red de una publicación no cambian después de crearla (salvo que la sincronización quite un archivo borrado). Se pueden cancelar (quedan en el registro) o eliminar desde la ventana de la publicación, con confirmación. Eliminar no se puede deshacer y recalcula el estado de sus piezas: si era la única publicada, la pieza vuelve a Por publicar. La sincronización también las borra (ver regla 7 de Drive).
 7. La app no publica en las redes; solo planifica y registra.
 
 ## Sincronización con Drive

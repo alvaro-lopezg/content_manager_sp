@@ -62,7 +62,7 @@ Una o varias piezas (carrusel) en una red. Programar en 3 redes crea 3 documento
 | publicationUrl | string \| null | `https://...`, solo si `PUBLISHED` |
 | createdAt, updatedAt | timestamp | |
 
-Desde la app no se borran: se cancelan. La sincronización quita de `contentIds` los archivos que desaparecen de Drive y borra la publicación si no le queda ninguno.
+Desde la app se cancelan o se eliminan (con confirmación; recalcula el estado de sus piezas). La sincronización quita de `contentIds` los archivos que desaparecen de Drive y borra la publicación si no le queda ninguno.
 
 ## settings
 
