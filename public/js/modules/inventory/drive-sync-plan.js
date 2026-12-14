@@ -60,9 +60,10 @@ export function isProjectFolderName(folderName) {
  * @param scan { projects: [{ folderId, code, files: [{ id, name, mimeType, webViewLink, modifiedTime, type }] }] }
  * @param existingProjects [{ id, code, driveFolderId, inDrive }]
  * @param existingContent  [{ id, name, code, fileName, projectId, type, driveUrl, mimeType, driveModifiedTime, inDrive }]
- * @param existingPublications [{ id, contentId }]
+ * @param existingPublications [{ id, contentIds }]
  * Content changes reference projects by code (`projectCode`), because new projects have no ID yet.
- * Projects and files no longer in Drive are deleted, together with the publications of deleted files.
+ * Projects and files no longer in Drive are deleted. A publication loses the deleted files
+ * (carousel order kept) and is deleted only when none of its files is left.
  */
 export function planSync(scan, existingProjects, existingContent, existingPublications = []) {
   const projectsByCode = new Map(existingProjects.map((project) => [project.code, project]));
@@ -77,6 +78,7 @@ export function planSync(scan, existingProjects, existingContent, existingPublic
     contentUpdates: [],
     contentDeletes: [],
     publicationDeletes: [],
+    publicationUpdates: [],
   };
 
   const seenProjectCodes = new Set();
@@ -135,7 +137,9 @@ export function planSync(scan, existingProjects, existingContent, existingPublic
   }
   const deletedContentIds = new Set(plan.contentDeletes.map((item) => item.id));
   for (const publication of existingPublications) {
-    if (deletedContentIds.has(publication.contentId)) plan.publicationDeletes.push({ id: publication.id });
+    const remaining = publication.contentIds.filter((contentId) => !deletedContentIds.has(contentId));
+    if (remaining.length === 0) plan.publicationDeletes.push({ id: publication.id });
+    else if (remaining.length < publication.contentIds.length) plan.publicationUpdates.push({ id: publication.id, contentIds: remaining });
   }
 
   return plan;
@@ -149,5 +153,6 @@ export function summarizePlan(plan) {
     contentDeleted: plan.contentDeletes.length,
     projectsDeleted: plan.projectDeletes.length,
     publicationsDeleted: plan.publicationDeletes.length,
+    publicationsTrimmed: plan.publicationUpdates.length,
   };
 }

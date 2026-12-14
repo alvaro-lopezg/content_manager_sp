@@ -71,7 +71,8 @@ export function renderMonthGrid({ monthDate, publications, selectedDay, today = 
 
 // lookup: { contentById: Map, projectNames: Map }
 export function renderPublicationCard(publication, lookup, { showTime = true } = {}) {
-  const contentItem = lookup.contentById.get(publication.contentId);
+  const contentItem = lookup.contentById.get(publication.contentIds[0]);
+  const extraFiles = publication.contentIds.length - 1;
   const platform = PLATFORMS[publication.platform];
   const formatLabel = platform?.formats[publication.format] ?? publication.format;
   const statusBadge =
@@ -88,7 +89,7 @@ export function renderPublicationCard(publication, lookup, { showTime = true } =
         <span class="pub-card__platform">${escapeHtml(platform?.name ?? publication.platform)} · ${escapeHtml(formatLabel)}</span>
         ${statusBadge}
       </span>
-      <span class="pub-card__name">${escapeHtml(contentItem?.name ?? 'Pieza no encontrada')}</span>
+      <span class="pub-card__name">${escapeHtml(contentItem?.name ?? 'Pieza no encontrada')}${extraFiles > 0 ? ` <span class="pub-card__more">+${extraFiles}</span>` : ''}</span>
       <span class="pub-card__project">${escapeHtml(lookup.projectNames.get(publication.projectId) ?? '')}</span>
       ${publication.caption ? `<span class="pub-card__caption">${escapeHtml(publication.caption)}</span>` : ''}
     </button>`;

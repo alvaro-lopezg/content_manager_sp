@@ -2,7 +2,8 @@
 // This is the only place that creates or deletes projects; content documents use the Drive file ID as
 // their ID, so running the sync twice never duplicates anything. What is gone from Drive is deleted.
 
-import { db, collection, doc, getDocs, writeBatch, serverTimestamp } from '../../firebase/firestore.js';
+import { db, collection, doc, getDocs, writeBatch, serverTimestamp, deleteField } from '../../firebase/firestore.js';
+import { publicationContentIds } from '../../utils/constants.js';
 import { FOLDER_MIME_TYPE, listFolderChildren } from '../../drive/drive-api.js';
 import { planSync, summarizePlan, isProjectFolderName, typeFromFolderName } from './drive-sync-plan.js';
 
@@ -76,7 +77,7 @@ async function loadExisting() {
   return {
     projects: projectSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
     content: contentSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
-    publications: publicationSnapshot.docs.map((snapshot) => ({ id: snapshot.id, contentId: snapshot.data().contentId })),
+    publications: publicationSnapshot.docs.map((snapshot) => ({ id: snapshot.id, contentIds: publicationContentIds(snapshot.data()) })),
   };
 }
 
@@ -144,6 +145,11 @@ async function applyPlan(plan, existingProjects) {
 
   // Children first, so a partial run never leaves a publication pointing at deleted content.
   for (const { id } of plan.publicationDeletes) operations.push((batch) => batch.delete(doc(db, 'publications', id)));
+  for (const { id, contentIds } of plan.publicationUpdates) {
+    operations.push((batch) =>
+      batch.update(doc(db, 'publications', id), { contentIds, contentId: deleteField(), updatedAt: serverTimestamp() }),
+    );
+  }
   for (const { id } of plan.contentDeletes) operations.push((batch) => batch.delete(doc(db, 'content', id)));
   for (const { id } of plan.projectDeletes) operations.push((batch) => batch.delete(doc(db, 'projects', id)));
 

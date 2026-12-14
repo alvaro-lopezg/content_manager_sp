@@ -3,11 +3,34 @@
 
 import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS } from '../../utils/constants.js';
 
-export const PUBLICATION_LIMITS = Object.freeze({ captionMax: 2200, hashtagsMax: 30, urlMax: 500 });
+export const PUBLICATION_LIMITS = Object.freeze({ captionMax: 2200, hashtagsMax: 30, urlMax: 500, filesMax: 20 });
 const HASHTAG_PATTERN = /^#[\p{L}\p{N}_]{1,100}$/u;
 
 export function isValidFormat(platform, format) {
   return Boolean(PLATFORMS[platform]?.formats[format]);
+}
+
+export function allowsMultipleFiles(platform, format) {
+  return Boolean(PLATFORMS[platform]?.multiFileFormats.includes(format));
+}
+
+// Formats of a platform usable with this many files.
+export function formatsForFileCount(platform, fileCount) {
+  const formats = Object.keys(PLATFORMS[platform]?.formats ?? {});
+  return fileCount > 1 ? formats.filter((format) => allowsMultipleFiles(platform, format)) : formats;
+}
+
+/**
+ * Checks the pieces chosen for one publication (in carousel order).
+ * Returns an error message, or null when the selection is valid.
+ */
+export function validateContentSelection(contentItems) {
+  if (contentItems.length === 0) return 'Elige al menos una pieza.';
+  if (contentItems.length > PUBLICATION_LIMITS.filesMax) return `Máximo ${PUBLICATION_LIMITS.filesMax} archivos por publicación.`;
+  if (new Set(contentItems.map((item) => item.id)).size !== contentItems.length) return 'Hay piezas repetidas.';
+  if (!contentItems.every(isSchedulable)) return 'Alguna pieza no se puede programar (descartada o ya no está en Drive).';
+  if (new Set(contentItems.map((item) => item.projectId)).size > 1) return 'Todas las piezas deben ser del mismo proyecto.';
+  return null;
 }
 
 // "SoulInPill, #UnBolero #UnBolero" -> { hashtags: ["#SoulInPill", "#UnBolero"], invalid: [] }
@@ -28,7 +51,7 @@ export function parseHashtags(text) {
 
 /**
  * Validates the editable fields of one publication.
- * input: { platform, format, status, scheduledAt: Date|null, publishedAt: Date|null, caption, hashtagsText, publicationUrl }
+ * input: { platform, format, fileCount, status, scheduledAt: Date|null, publishedAt: Date|null, caption, hashtagsText, publicationUrl }
  * Returns { values, fieldErrors }.
  */
 export function validatePublication(input) {
@@ -52,6 +75,9 @@ export function validatePublication(input) {
 
   if (!PLATFORMS[values.platform]) fieldErrors.platform = 'Elige una red.';
   else if (!isValidFormat(values.platform, values.format)) fieldErrors.format = 'Elige un formato válido para esta red.';
+  else if ((input.fileCount ?? 1) > 1 && !allowsMultipleFiles(values.platform, values.format)) {
+    fieldErrors.format = `${PLATFORMS[values.platform].name} ${PLATFORMS[values.platform].formats[values.format]} admite un solo archivo.`;
+  }
 
   if (!(status in PUBLICATION_STATUS_LABELS)) fieldErrors.status = 'Elige un estado.';
   if (status === PUBLICATION_STATUS.SCHEDULED && !values.scheduledAt) fieldErrors.scheduledAt = 'Una publicación programada necesita fecha y hora.';
@@ -120,6 +146,7 @@ export function selectTodayPublications(publications, now = new Date()) {
 export function markPublishedInput(publication, publicationUrl, now = new Date()) {
   return {
     format: publication.format,
+    fileCount: publication.contentIds.length,
     status: PUBLICATION_STATUS.PUBLISHED,
     scheduledAt: publication.scheduledAt,
     publishedAt: now,

@@ -1,5 +1,6 @@
 // Firestore access for the planner: publications, plus read access to content and projects.
-// Changing a publication's status also updates its content's status in the same batch.
+// A publication holds one or more pieces (`contentIds`, in carousel order).
+// Changing a publication's status also updates the status of its pieces in the same batch.
 import {
   db,
   collection,
@@ -10,10 +11,11 @@ import {
   where,
   writeBatch,
   serverTimestamp,
+  deleteField,
   toDate,
 } from '../../firebase/firestore.js';
-import { normalizeContentStatus, PUBLICATION_STATUS } from '../../utils/constants.js';
-import { validatePublication, nextContentStatus, isSchedulable } from './publication-model.js';
+import { normalizeContentStatus, publicationContentIds, PUBLICATION_STATUS } from '../../utils/constants.js';
+import { validatePublication, validateContentSelection, nextContentStatus } from './publication-model.js';
 
 const PUBLICATIONS = 'publications';
 
@@ -30,7 +32,7 @@ function toPublication(snapshot) {
   const data = snapshot.data();
   return {
     id: snapshot.id,
-    contentId: data.contentId,
+    contentIds: publicationContentIds(data),
     projectId: data.projectId,
     platform: data.platform,
     format: data.format,
@@ -84,6 +86,26 @@ export async function listScheduled() {
   return snapshot.docs.map(toPublication);
 }
 
+// Older publications stored a single `contentId`. Rewrites them as `contentIds: [id]` so that
+// queries by piece (array-contains) find them. Runs once per page load, when the planner or Hoy opens.
+let legacyMigrationDone = false;
+
+export async function migrateLegacyPublications() {
+  if (legacyMigrationDone) return 0;
+  const snapshot = await getDocs(query(collection(db, PUBLICATIONS), where('contentId', '!=', null)));
+  if (snapshot.empty) {
+    legacyMigrationDone = true;
+    return 0;
+  }
+  const batch = writeBatch(db);
+  snapshot.docs.forEach((legacy) =>
+    batch.update(legacy.ref, { contentIds: [legacy.data().contentId], contentId: deleteField(), updatedAt: serverTimestamp() }),
+  );
+  await batch.commit();
+  legacyMigrationDone = true;
+  return snapshot.size;
+}
+
 export async function listDrafts() {
   const snapshot = await getDocs(query(collection(db, PUBLICATIONS), where('status', '==', PUBLICATION_STATUS.DRAFT)));
   return snapshot.docs.map(toPublication);
@@ -92,19 +114,19 @@ export async function listDrafts() {
 // ---------- Writes ----------
 
 /**
- * Creates one publication per target network.
- * shared: { contentItem, scheduledAt, caption, hashtagsText }
+ * Creates one publication per target network, all with the same pieces.
+ * shared: { contentItems (carousel order), scheduledAt, caption, hashtagsText }
  * targets: [{ platform, format }]
  */
 export async function createPublications(shared, targets) {
-  if (!isSchedulable(shared.contentItem)) {
-    throw new PublicationValidationError({ content: 'Esta pieza no se puede programar (descartada o ya no está en Drive).' });
-  }
+  const { contentItems, ...fields } = shared;
+  const selectionError = validateContentSelection(contentItems);
+  if (selectionError) throw new PublicationValidationError({ content: selectionError });
   if (targets.length === 0) throw new PublicationValidationError({ targets: 'Elige al menos una red.' });
 
-  const status = shared.scheduledAt ? PUBLICATION_STATUS.SCHEDULED : PUBLICATION_STATUS.DRAFT;
+  const status = fields.scheduledAt ? PUBLICATION_STATUS.SCHEDULED : PUBLICATION_STATUS.DRAFT;
   const documents = targets.map((target) => {
-    const { values, fieldErrors } = validatePublication({ ...shared, ...target, status, publishedAt: null });
+    const { values, fieldErrors } = validatePublication({ ...fields, ...target, fileCount: contentItems.length, status, publishedAt: null });
     if (Object.keys(fieldErrors).length > 0) throw new PublicationValidationError(fieldErrors);
     return values;
   });
@@ -113,8 +135,8 @@ export async function createPublications(shared, targets) {
   documents.forEach((values) => {
     batch.set(doc(collection(db, PUBLICATIONS)), {
       ...values,
-      contentId: shared.contentItem.id,
-      projectId: shared.contentItem.projectId,
+      contentIds: contentItems.map((item) => item.id),
+      projectId: contentItems[0].projectId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -123,28 +145,41 @@ export async function createPublications(shared, targets) {
   return documents.length;
 }
 
-// Updates one publication. If its status changes, the content status is recalculated in the same batch.
+// New status of one piece, given the new status of the publication being saved.
+async function contentStatusChangeFor(contentId, publication, newStatus) {
+  const [contentSnapshot, siblingsSnapshot] = await Promise.all([
+    getDoc(doc(db, 'content', contentId)),
+    getDocs(query(collection(db, PUBLICATIONS), where('contentIds', 'array-contains', contentId))),
+  ]);
+  if (!contentSnapshot.exists()) return null;
+  const statuses = siblingsSnapshot.docs.map((sibling) => (sibling.id === publication.id ? newStatus : sibling.data().status));
+  if (!siblingsSnapshot.docs.some((sibling) => sibling.id === publication.id)) statuses.push(newStatus);
+  const status = nextContentStatus(normalizeContentStatus(contentSnapshot.data().status), statuses);
+  return status ? { ref: contentSnapshot.ref, status } : null;
+}
+
+/**
+ * Updates one publication. If its status changes, the status of each of its pieces is recalculated
+ * in the same batch. Returns { contentStatusChange }: the new piece status when at least one piece changed.
+ */
 export async function updatePublication(publication, input) {
-  const { values, fieldErrors } = validatePublication({ ...input, platform: publication.platform });
+  const { values, fieldErrors } = validatePublication({ ...input, platform: publication.platform, fileCount: publication.contentIds.length });
   if (Object.keys(fieldErrors).length > 0) throw new PublicationValidationError(fieldErrors);
 
   const batch = writeBatch(db);
-  batch.update(doc(db, PUBLICATIONS, publication.id), { ...values, updatedAt: serverTimestamp() });
+  batch.update(doc(db, PUBLICATIONS, publication.id), {
+    ...values,
+    contentIds: publication.contentIds,
+    contentId: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
 
   let contentStatusChange = null;
   if (values.status !== publication.status) {
-    const [contentSnapshot, siblingsSnapshot] = await Promise.all([
-      getDoc(doc(db, 'content', publication.contentId)),
-      getDocs(query(collection(db, PUBLICATIONS), where('contentId', '==', publication.contentId))),
-    ]);
-    if (contentSnapshot.exists()) {
-      const statuses = siblingsSnapshot.docs.map((sibling) =>
-        sibling.id === publication.id ? values.status : sibling.data().status,
-      );
-      contentStatusChange = nextContentStatus(normalizeContentStatus(contentSnapshot.data().status), statuses);
-      if (contentStatusChange) {
-        batch.update(contentSnapshot.ref, { status: contentStatusChange, updatedAt: serverTimestamp() });
-      }
+    const changes = await Promise.all(publication.contentIds.map((contentId) => contentStatusChangeFor(contentId, publication, values.status)));
+    for (const change of changes.filter(Boolean)) {
+      batch.update(change.ref, { status: change.status, updatedAt: serverTimestamp() });
+      contentStatusChange = change.status;
     }
   }
 

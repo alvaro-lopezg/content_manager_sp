@@ -5,7 +5,7 @@ import { formatTime, formatDayMonth, formatLongDate, startOfDay, addDays } from 
 import { escapeHtml } from '../../utils/html-utils.js';
 import { PLATFORMS, PUBLICATION_STATUS, CONTENT_TYPE_LABELS } from '../../utils/constants.js';
 import { notify } from '../../components/notifications.js';
-import { loadLibrary, listPublicationsBetween, listScheduled, updatePublication, PublicationValidationError } from './publication-service.js';
+import { loadLibrary, listPublicationsBetween, listScheduled, updatePublication, migrateLegacyPublications, PublicationValidationError } from './publication-service.js';
 import { buildCopyText, selectTodayPublications, markPublishedInput } from './publication-model.js';
 
 const DRIVE_URL_PATTERN = /^https:\/\/(drive|docs)\.google\.com\//;
@@ -22,6 +22,7 @@ export async function render(container) {
 async function renderToday(container) {
   const now = new Date();
   const dayStart = startOfDay(now);
+  await migrateLegacyPublications();
   const [library, todays, scheduled] = await Promise.all([
     loadLibrary(),
     listPublicationsBetween(dayStart, addDays(dayStart, 1)),
@@ -69,12 +70,13 @@ function renderSection(heading, publications, lookup, options = {}) {
 }
 
 function renderCard(publication, lookup, { overdue = false } = {}) {
-  const contentItem = lookup.contentById.get(publication.contentId);
+  const contentItems = publication.contentIds.map((id) => lookup.contentById.get(id));
+  const contentItem = contentItems[0];
+  const isCarousel = contentItems.length > 1;
   const platform = PLATFORMS[publication.platform];
   const formatLabel = platform?.formats[publication.format] ?? publication.format;
   const isPublished = publication.status === PUBLICATION_STATUS.PUBLISHED;
   const when = overdue ? `${formatDayMonth(publication.scheduledAt)} · ${formatTime(publication.scheduledAt)}` : formatTime(publication.scheduledAt);
-  const driveUrl = contentItem && DRIVE_URL_PATTERN.test(contentItem.driveUrl) ? contentItem.driveUrl : null;
   const copyText = buildCopyText(publication);
   const id = escapeHtml(publication.id);
 
@@ -86,10 +88,15 @@ function renderCard(publication, lookup, { overdue = false } = {}) {
         ${isPublished ? '<span class="badge badge--published">Publicada</span>' : ''}
         ${overdue ? '<span class="badge badge--cancelled">Atrasada</span>' : ''}
       </header>
-      <h3 class="today-card__name">${escapeHtml(contentItem?.name ?? 'Pieza no encontrada')}</h3>
+      <h3 class="today-card__name">${escapeHtml(contentItem?.name ?? 'Pieza no encontrada')}${isCarousel ? ` <span class="today-card__more">+${contentItems.length - 1}</span>` : ''}</h3>
       <p class="today-card__project">${escapeHtml(lookup.projectNames.get(publication.projectId) ?? '')}${
-        contentItem ? ` · ${escapeHtml(CONTENT_TYPE_LABELS[contentItem.type] ?? contentItem.type)}` : ''
+        isCarousel
+          ? ` · Carrusel de ${contentItems.length} archivos`
+          : contentItem
+            ? ` · ${escapeHtml(CONTENT_TYPE_LABELS[contentItem.type] ?? contentItem.type)}`
+            : ''
       }</p>
+      ${isPublished ? '' : renderFiles(contentItems)}
       ${copyText ? `<p class="today-card__caption">${escapeHtml(copyText)}</p>` : '<p class="today-card__caption is-empty">Sin caption.</p>'}
       ${
         isPublished
@@ -98,7 +105,7 @@ function renderCard(publication, lookup, { overdue = false } = {}) {
             : ''
           : `
         <div class="today-card__actions">
-          ${driveUrl ? `<a class="button button--ghost" href="${escapeHtml(driveUrl)}" target="_blank" rel="noopener">Abrir en Drive</a>` : ''}
+          ${!isCarousel && driveUrlOf(contentItem) ? `<a class="button button--ghost" href="${escapeHtml(driveUrlOf(contentItem))}" target="_blank" rel="noopener">Abrir en Drive</a>` : ''}
           ${copyText ? '<button type="button" class="button button--ghost" data-copy>Copiar caption</button>' : ''}
           <button type="button" class="button button--primary" data-mark-published>Marcar publicada</button>
         </div>
@@ -113,6 +120,27 @@ function renderCard(publication, lookup, { overdue = false } = {}) {
         </form>`
       }
     </article>`;
+}
+
+function driveUrlOf(contentItem) {
+  return contentItem && DRIVE_URL_PATTERN.test(contentItem.driveUrl) ? contentItem.driveUrl : null;
+}
+
+// Carousel: every file in order, each with its own Drive link to download it on the phone.
+function renderFiles(contentItems) {
+  if (contentItems.length < 2) return '';
+  const rows = contentItems
+    .map((item, index) => {
+      const url = driveUrlOf(item);
+      const name = escapeHtml(item?.name ?? 'Pieza no encontrada');
+      return `
+        <li class="today-files__item">
+          <span class="today-files__position">${index + 1}</span>
+          ${url ? `<a class="today-files__link" href="${escapeHtml(url)}" target="_blank" rel="noopener">${name}</a>` : `<span>${name}</span>`}
+        </li>`;
+    })
+    .join('');
+  return `<ol class="today-files">${rows}</ol>`;
 }
 
 async function handleClick(event, publicationsById) {

@@ -113,7 +113,8 @@ service cloud.firestore {
     }
 
     // ---------- publications ----------
-    // One document = one content item on one network. Platforms and formats mirror PLATFORMS in constants.js.
+    // One document = one or more content items (contentIds, carousel order) on one network.
+    // Platforms, formats and multi-file formats mirror PLATFORMS in constants.js.
 
     function isValidPlatformFormat(platform, format) {
       return (platform == 'INSTAGRAM' && format in ['REEL', 'POST', 'CAROUSEL', 'STORY'])
@@ -122,14 +123,23 @@ service cloud.firestore {
         || (platform == 'FACEBOOK' && format in ['REEL', 'POST', 'STORY']);
     }
 
+    function isMultiFileFormat(platform, format) {
+      return (platform == 'INSTAGRAM' && format == 'CAROUSEL')
+        || (platform == 'TIKTOK' && format == 'CAROUSEL')
+        || (platform == 'FACEBOOK' && format == 'POST');
+    }
+
     function isValidPublication(data) {
       return data.keys().hasOnly([
-          'contentId', 'projectId', 'platform', 'format', 'status', 'scheduledAt', 'publishedAt',
+          'contentIds', 'projectId', 'platform', 'format', 'status', 'scheduledAt', 'publishedAt',
           'caption', 'hashtags', 'publicationUrl', 'createdAt', 'updatedAt'
         ])
-        && data.contentId is string
+        && data.contentIds is list
+        && data.contentIds.size() >= 1 && data.contentIds.size() <= 20
+        && data.contentIds[0] is string
         && data.projectId is string
         && isValidPlatformFormat(data.platform, data.format)
+        && (data.contentIds.size() == 1 || isMultiFileFormat(data.platform, data.format))
         && data.status in ['DRAFT', 'SCHEDULED', 'PUBLISHED', 'CANCELLED']
         && (data.scheduledAt == null || data.scheduledAt is timestamp)
         && (data.publishedAt == null || data.publishedAt is timestamp)
@@ -143,19 +153,22 @@ service cloud.firestore {
 
     match /publications/{publicationId} {
       allow read: if isAllowedUser();
-      // New publications only for content that exists, is in Drive, is not discarded, and belongs to the given project.
+      // The first piece must exist, be in Drive, not be discarded and belong to the given project.
+      // Rules cannot loop over the list: the app checks the other pieces the same way.
       allow create: if isAllowedUser()
         && isValidPublication(request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/content/$(request.resource.data.contentId))
-        && get(/databases/$(database)/documents/content/$(request.resource.data.contentId)).data.projectId == request.resource.data.projectId
-        && get(/databases/$(database)/documents/content/$(request.resource.data.contentId)).data.inDrive == true
-        && get(/databases/$(database)/documents/content/$(request.resource.data.contentId)).data.status != 'DISCARDED';
-      // The content, project and network never change. Deleted only by the Drive sync, with its content.
+        && exists(/databases/$(database)/documents/content/$(request.resource.data.contentIds[0]))
+        && get(/databases/$(database)/documents/content/$(request.resource.data.contentIds[0])).data.projectId == request.resource.data.projectId
+        && get(/databases/$(database)/documents/content/$(request.resource.data.contentIds[0])).data.inDrive == true
+        && get(/databases/$(database)/documents/content/$(request.resource.data.contentIds[0])).data.status != 'DISCARDED';
+      // Project and network never change. Pieces can only be removed (the Drive sync drops deleted files);
+      // an older single-piece document can be rewritten as contentIds: [contentId].
       allow update: if isAllowedUser()
         && isValidPublication(request.resource.data)
-        && request.resource.data.contentId == resource.data.contentId
+        && (('contentIds' in resource.data && resource.data.contentIds.toSet().hasAll(request.resource.data.contentIds.toSet()))
+            || (!('contentIds' in resource.data) && request.resource.data.contentIds == [resource.data.contentId]))
         && request.resource.data.projectId == resource.data.projectId
         && request.resource.data.platform == resource.data.platform
         && request.resource.data.createdAt == resource.data.createdAt

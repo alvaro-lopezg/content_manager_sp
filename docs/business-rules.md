@@ -9,7 +9,7 @@
 | DISCARDED | Descartado (no se va a usar) |
 
 Se puede marcar a mano en el Inventario, y el Planificador lo actualiza solo:
-- Cuando una publicación pasa a Publicada, la pieza pasa a **Publicado** (con la primera red basta).
+- Cuando una publicación pasa a Publicada, sus piezas pasan a **Publicado** (con la primera red basta; en un carrusel, todas sus piezas).
 - Si ninguna publicación de la pieza queda Publicada y la pieza estaba en Publicado, vuelve a **Por publicar**.
 - Descartado solo cambia si una de sus publicaciones se marca Publicada.
 
@@ -26,12 +26,13 @@ Valores anteriores (`READY`, `ARCHIVED`) se leen como Por publicar / Descartado,
 
 ## Reglas de publicaciones
 
-1. Una publicación = una pieza en una red con un formato válido para esa red. Programar en varias redes crea una publicación por red.
+1. Una publicación = una o varias piezas en una red con un formato válido para esa red. Programar en varias redes crea una publicación por red.
+1b. Varias piezas en una publicación (carrusel): solo Instagram Carrusel, TikTok Carrusel y Facebook Post; de 1 a 20 piezas, todas del mismo proyecto, en el orden elegido. YouTube no admite varias.
 2. Cada publicación tiene su propio estado, fecha, caption y hashtags. Publicar en Instagram no cambia TikTok.
 3. `SCHEDULED` exige fecha y hora. `PUBLISHED` exige fecha de publicación; si no tenía fecha programada, se usa esa.
 4. Solo se programan piezas que siguen en Drive y no están descartadas. Una pieza ya publicada se puede programar en otra red.
 5. Una publicación programada con fecha pasada no se marca publicada sola: se marca a mano.
-6. Contenido, proyecto y red de una publicación no cambian después de crearla. Desde la app no se borran; se cancelan (ver regla 7 de Drive).
+6. Piezas, proyecto y red de una publicación no cambian después de crearla (salvo que la sincronización quite un archivo borrado). Desde la app no se borran; se cancelan (ver regla 7 de Drive).
 7. La app no publica en las redes; solo planifica y registra.
 
 ## Sincronización con Drive
@@ -43,7 +44,7 @@ Valores anteriores (`READY`, `ARCHIVED`) se leen como Por publicar / Descartado,
 4. Lo que no sigue la convención se reporta como advertencia y no se importa.
 5. Sincronizar dos veces sin cambios en Drive no escribe nada.
 6. Si un archivo se mueve o renombra en Drive, se actualiza su registro (conserva descripción, estado y publicaciones).
-7. Si un archivo o carpeta desaparece de Drive, la siguiente sincronización lo borra de la app, junto con las publicaciones de ese archivo (también las publicadas). Si la carpeta raíz aparece sin ningún proyecto, la sincronización se detiene y no borra nada.
+7. Si un archivo o carpeta desaparece de Drive, la siguiente sincronización lo borra de la app. Las publicaciones pierden ese archivo; una publicación sin archivos se borra (también las publicadas). Si la carpeta raíz aparece sin ningún proyecto, la sincronización se detiene y no borra nada.
 
 ## Convención de Google Drive
 

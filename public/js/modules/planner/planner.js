@@ -1,7 +1,7 @@
 import { describeFirestoreError } from '../../firebase/firestore.js';
 import { addMonths, startOfDay, startOfMonth, isSameMonth, toDateKey, parseDateKey, formatMonthYear } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
-import { loadLibrary, listPublicationsBetween, listDrafts } from './publication-service.js';
+import { loadLibrary, listPublicationsBetween, listDrafts, migrateLegacyPublications } from './publication-service.js';
 import { getMonthGridRange, renderMonthGrid, renderDayPanel, renderPublicationCard } from './calendar.js';
 import { openScheduleForm, openPublicationForm } from './publication-form.js';
 
@@ -34,6 +34,7 @@ function dayHref(day) {
 async function renderPlanner(container, initialDay, contentIdToSchedule = null) {
   const monthDate = startOfMonth(initialDay);
   const { start, end } = getMonthGridRange(monthDate);
+  await migrateLegacyPublications();
   const [library, publications, drafts] = await Promise.all([loadLibrary(), listPublicationsBetween(start, end), listDrafts()]);
 
   const lookup = {
@@ -101,7 +102,7 @@ async function renderPlanner(container, initialDay, contentIdToSchedule = null) 
     if (!publication) return;
     openPublicationForm({
       publication,
-      contentItem: lookup.contentById.get(publication.contentId),
+      contentItems: publication.contentIds.map((id) => lookup.contentById.get(id)),
       projectName: lookup.projectNames.get(publication.projectId),
       onSaved: () => refreshOn(selectedDay),
     });

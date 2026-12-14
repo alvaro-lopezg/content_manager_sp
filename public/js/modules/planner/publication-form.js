@@ -1,20 +1,28 @@
 import { openModal } from '../../components/modal.js';
 import { notify } from '../../components/notifications.js';
 import { describeFirestoreError } from '../../firebase/firestore.js';
-import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS_LABELS } from '../../utils/constants.js';
+import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from '../../utils/constants.js';
 import { toDateKey, toTimeKey, parseDateKey } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
 import { createPublications, updatePublication, PublicationValidationError } from './publication-service.js';
-import { isSchedulable, PUBLICATION_LIMITS } from './publication-model.js';
+import { isSchedulable, validateContentSelection, formatsForFileCount, PUBLICATION_LIMITS } from './publication-model.js';
 
 const DEFAULT_TIME = '19:00';
 
 // ---------- Shared pieces ----------
 
-function formatOptions(platformCode, selectedFormat) {
+function formatOptions(platformCode, selectedFormat, fileCount = 1) {
+  const usable = formatsForFileCount(platformCode, fileCount);
   return Object.entries(PLATFORMS[platformCode].formats)
+    .filter(([value]) => usable.includes(value))
     .map(([value, label]) => `<option value="${value}" ${value === selectedFormat ? 'selected' : ''}>${label}</option>`)
     .join('');
+}
+
+function renderPieceList(contentItems) {
+  if (contentItems.length < 2) return '';
+  const rows = contentItems.map((item) => `<li>${escapeHtml(item?.name ?? 'Pieza no encontrada')}</li>`).join('');
+  return `<div class="form__field"><p class="form__label">Carrusel de ${contentItems.length} archivos</p><ol class="piece-list">${rows}</ol></div>`;
 }
 
 function renderCaptionFields(caption = '', hashtags = []) {
@@ -81,29 +89,49 @@ async function submitWithErrors(form, action) {
 
 // ---------- Schedule (create) ----------
 
-function renderContentOptions(library, selectedContentId) {
+function renderPiecePicker(library) {
   return library.projects
     .map((project) => {
       const items = library.content
         .filter((item) => item.projectId === project.id && isSchedulable(item))
         .sort((a, b) => a.fileName.localeCompare(b.fileName, 'es'));
       if (items.length === 0) return '';
-      const options = items
+      const rows = items
         .map(
-          (item) =>
-            `<option value="${escapeHtml(item.id)}" ${item.id === selectedContentId ? 'selected' : ''}>${escapeHtml(item.name)} (${CONTENT_STATUS_LABELS[item.status].toLowerCase()})</option>`,
+          (item) => `
+            <label class="piece-picker__item">
+              <input type="checkbox" name="piece" value="${escapeHtml(item.id)}" data-project-id="${escapeHtml(item.projectId)}">
+              <span class="piece-picker__name">${escapeHtml(item.name)}</span>
+              <span class="piece-picker__meta">${escapeHtml(CONTENT_TYPE_LABELS[item.type] ?? item.type)} · ${CONTENT_STATUS_LABELS[item.status].toLowerCase()}</span>
+            </label>`,
         )
         .join('');
-      return `<optgroup label="${escapeHtml(project.name)}">${options}</optgroup>`;
+      return `<div class="piece-picker__group"><p class="piece-picker__project">${escapeHtml(project.name)}</p>${rows}</div>`;
     })
     .join('');
+}
+
+function renderSelectedOrder(selectedItems) {
+  if (selectedItems.length < 2) return '';
+  const rows = selectedItems
+    .map(
+      (item, index) => `
+        <li class="piece-order__item" data-piece-id="${escapeHtml(item.id)}">
+          <span class="piece-order__position">${index + 1}</span>
+          <span class="piece-order__name">${escapeHtml(item.name)}</span>
+          <button type="button" class="button button--ghost button--small" data-move="-1" aria-label="Subir" ${index === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="button button--ghost button--small" data-move="1" aria-label="Bajar" ${index === selectedItems.length - 1 ? 'disabled' : ''}>↓</button>
+        </li>`,
+    )
+    .join('');
+  return `<p class="form__label">Orden del carrusel</p><ol class="piece-order">${rows}</ol>`;
 }
 
 function renderPlatformTargets() {
   return Object.entries(PLATFORMS)
     .map(
       ([code, platform]) => `
-        <div class="target platform-accent--${code.toLowerCase()}">
+        <div class="target platform-accent--${code.toLowerCase()}" data-platform="${code}">
           <label class="target__toggle">
             <input type="checkbox" name="target" value="${code}">
             <span>${platform.name}</span>
@@ -116,31 +144,48 @@ function renderPlatformTargets() {
     .join('');
 }
 
+// With several pieces only carousel-type formats are usable; a platform without one is turned off.
+function applyFileCountToTargets(form, fileCount) {
+  for (const target of form.querySelectorAll('[data-platform]')) {
+    const platform = target.dataset.platform;
+    const checkbox = target.querySelector('input[name="target"]');
+    const select = target.querySelector('select');
+    const usable = formatsForFileCount(platform, fileCount);
+    for (const option of select.options) option.disabled = !usable.includes(option.value);
+    if (usable.length === 0) checkbox.checked = false;
+    checkbox.disabled = usable.length === 0;
+    target.classList.toggle('is-unavailable', usable.length === 0);
+    if (!usable.includes(select.value) && usable.length > 0) select.value = usable[0];
+    select.disabled = !checkbox.checked;
+  }
+}
+
 export function openScheduleForm({ library, contentId = '', date = null, onSaved }) {
   const requested = contentId ? library.content.find((item) => item.id === contentId) : null;
   if (contentId && !(requested && isSchedulable(requested))) {
     notify('Esa pieza no se puede programar (está descartada o ya no está en Drive). Elige otra.', 'error');
     contentId = '';
   }
-  const contentOptions = renderContentOptions(library, contentId);
-  if (!contentOptions) {
+  const picker = renderPiecePicker(library);
+  if (!picker) {
     notify('No hay piezas disponibles para programar. Sincroniza Drive desde el Inventario.', 'error');
     return;
   }
   const initialDate = date ? parseDateKey(toDateKey(date), DEFAULT_TIME) : null;
+  const contentById = new Map(library.content.map((item) => [item.id, item]));
+  let selectedIds = contentId ? [contentId] : [];
 
   const { element, close } = openModal({
     title: 'Programar publicación',
     bodyHtml: `
       <form class="form" novalidate>
-        <div class="form__field">
-          <label class="form__label" for="pub-content">Pieza</label>
-          <select class="form__input" id="pub-content" name="contentId" required>
-            ${contentId ? '' : '<option value="">Elige una pieza…</option>'}
-            ${contentOptions}
-          </select>
+        <fieldset class="form__field">
+          <legend class="form__label">Piezas <span class="form__optional" data-piece-count></span></legend>
+          <div class="piece-picker">${picker}</div>
+          <p class="form__hint">Varias piezas = un carrusel (Instagram y TikTok Carrusel, Facebook Post), hasta ${PUBLICATION_LIMITS.filesMax}, del mismo proyecto.</p>
+          <div data-piece-order></div>
           <p class="form__error" data-error-for="content"></p>
-        </div>
+        </fieldset>
 
         <fieldset class="form__field targets">
           <legend class="form__label">Redes y formato</legend>
@@ -161,16 +206,51 @@ export function openScheduleForm({ library, contentId = '', date = null, onSaved
   });
 
   const form = element.querySelector('form');
+  const orderElement = form.querySelector('[data-piece-order]');
+  const countElement = form.querySelector('[data-piece-count]');
+  const pieceCheckboxes = [...form.querySelectorAll('input[name="piece"]')];
+
+  // Keeps checkboxes, carousel order and network formats in step with the selection.
+  const syncSelection = () => {
+    const selectedProject = selectedIds.length ? contentById.get(selectedIds[0]).projectId : null;
+    const isFull = selectedIds.length >= PUBLICATION_LIMITS.filesMax;
+    for (const checkbox of pieceCheckboxes) {
+      checkbox.checked = selectedIds.includes(checkbox.value);
+      const otherProject = selectedProject && checkbox.dataset.projectId !== selectedProject;
+      checkbox.disabled = !checkbox.checked && (otherProject || isFull);
+    }
+    countElement.textContent = selectedIds.length ? `(${selectedIds.length} elegida${selectedIds.length === 1 ? '' : 's'})` : '';
+    orderElement.innerHTML = renderSelectedOrder(selectedIds.map((id) => contentById.get(id)));
+    applyFileCountToTargets(form, selectedIds.length);
+  };
+
   form.addEventListener('change', (event) => {
-    if (event.target.name === 'target') {
+    if (event.target.name === 'piece') {
+      const id = event.target.value;
+      selectedIds = event.target.checked ? [...selectedIds, id] : selectedIds.filter((selectedId) => selectedId !== id);
+      syncSelection();
+    } else if (event.target.name === 'target') {
       form.elements[`format-${event.target.value}`].disabled = !event.target.checked;
     }
   });
-  form.elements.contentId.focus();
+
+  orderElement.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-move]');
+    if (!button) return;
+    const index = selectedIds.indexOf(button.closest('[data-piece-id]').dataset.pieceId);
+    const newIndex = index + Number(button.dataset.move);
+    if (newIndex < 0 || newIndex >= selectedIds.length) return;
+    [selectedIds[index], selectedIds[newIndex]] = [selectedIds[newIndex], selectedIds[index]];
+    syncSelection();
+  });
+
+  syncSelection();
+  (pieceCheckboxes.find((checkbox) => checkbox.checked) ?? pieceCheckboxes[0]).focus();
+  form.querySelector('input[name="piece"]:checked')?.scrollIntoView({ block: 'nearest' });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const contentItem = library.content.find((item) => item.id === form.elements.contentId.value);
+    const contentItems = selectedIds.map((id) => contentById.get(id));
     const targets = [...form.querySelectorAll('input[name="target"]:checked')].map((checkbox) => ({
       platform: checkbox.value,
       format: form.elements[`format-${checkbox.value}`].value,
@@ -179,7 +259,8 @@ export function openScheduleForm({ library, contentId = '', date = null, onSaved
     const scheduledAt = readDate(form, 'scheduled');
 
     const fieldErrors = {};
-    if (!contentItem) fieldErrors.content = 'Elige una pieza.';
+    const selectionError = validateContentSelection(contentItems);
+    if (selectionError) fieldErrors.content = selectionError;
     if (targets.length === 0) fieldErrors.targets = 'Elige al menos una red.';
     if (dateKey && !scheduledAt) fieldErrors.scheduledAt = 'La fecha no es válida.';
     showFieldErrors(form, fieldErrors);
@@ -187,7 +268,7 @@ export function openScheduleForm({ library, contentId = '', date = null, onSaved
 
     const created = await submitWithErrors(form, () =>
       createPublications(
-        { contentItem, scheduledAt, caption: form.elements.caption.value, hashtagsText: form.elements.hashtags.value },
+        { contentItems, scheduledAt, caption: form.elements.caption.value, hashtagsText: form.elements.hashtags.value },
         targets,
       ),
     );
@@ -213,12 +294,14 @@ function renderStatusChoices(currentStatus) {
     .join('');
 }
 
-export function openPublicationForm({ publication, contentItem, projectName, onSaved }) {
+// contentItems: the publication's pieces in carousel order (undefined for a piece no longer in the library).
+export function openPublicationForm({ publication, contentItems, projectName, onSaved }) {
+  const fileCount = publication.contentIds.length;
   const platform = PLATFORMS[publication.platform];
   const defaultPublishedAt = publication.publishedAt ?? (publication.scheduledAt && publication.scheduledAt <= new Date() ? publication.scheduledAt : new Date());
 
   const { element, close } = openModal({
-    title: contentItem?.name ?? 'Publicación',
+    title: contentItems[0]?.name ?? 'Publicación',
     bodyHtml: `
       <form class="form" novalidate>
         <div class="content-summary">
@@ -228,10 +311,11 @@ export function openPublicationForm({ publication, contentItem, projectName, onS
           </div>
           <div class="form__field content-summary__format">
             <label class="form__label" for="pub-format">Formato</label>
-            <select class="form__input" id="pub-format" name="format">${formatOptions(publication.platform, publication.format)}</select>
+            <select class="form__input" id="pub-format" name="format">${formatOptions(publication.platform, publication.format, fileCount)}</select>
           </div>
         </div>
         <p class="form__error" data-error-for="format"></p>
+        ${renderPieceList(contentItems)}
 
         <fieldset class="form__field status-choices">
           <legend class="form__label">Estado</legend>

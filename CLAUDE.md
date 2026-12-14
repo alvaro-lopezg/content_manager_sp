@@ -68,7 +68,7 @@ The app reads Drive (read-only metadata, scope `drive.metadata.readonly`) when t
 - Root folder is fixed: the folder named `Content_tracker` (constant `DRIVE_ROOT_FOLDER_NAME`), found by name on every sync among folders the signed-in account can access (owned, shared, shared drives). Zero or several matches = error. `settings/drive` only records the last synced folder ID and time. Structure: `<root>/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>`.
 - Each project folder creates or links a `projects` document (code = folder name). Each file creates or updates a `content` document whose ID is the Drive file ID.
 - Drive owns: file name, code, project, type, link. The app owns only content status and notes.
-- Files or projects that disappear from Drive are deleted from Firestore on the next sync, together with the publications of deleted files. A scan with zero project folders aborts without deleting anything.
+- Files or projects that disappear from Drive are deleted from Firestore on the next sync, and removed from the `contentIds` of their publications; a publication left with no files is deleted. A scan with zero project folders aborts without deleting anything.
 - Anything outside the convention is reported as a warning and not imported.
 - Drive access token: requested on demand with `reauthenticateWithPopup` (must run inside a click handler), cached in `sessionStorage` for ~50 min.
 - Code: `js/drive/drive-api.js` (REST client), `js/modules/inventory/drive-sync-plan.js` (pure planning, testable), `drive-sync.js` (scan + batched writes).
@@ -77,7 +77,7 @@ The app reads Drive (read-only metadata, scope `drive.metadata.readonly`) when t
 
 Firestore collections: `projects`, `content`, `publications`, plus `allowedUsers` and `settings`. Platforms/formats are the `PLATFORMS` constant (mirrored in `firestore.rules`). See `docs/database-schema.md`.
 
-A content item can have multiple publications across platforms. Each publication keeps its own status and dates. Publishing a content item on Instagram must not mark its TikTok or YouTube publications as published. See `docs/business-rules.md`.
+A content item can have multiple publications across platforms, and a publication can hold several content items (`contentIds`, carousel order, 1 to 20, same project; only formats in `PLATFORMS[*].multiFileFormats`). Each publication keeps its own status and dates. Publishing a content item on Instagram must not mark its TikTok or YouTube publications as published. See `docs/business-rules.md`.
 
 ## Development Workflow
 

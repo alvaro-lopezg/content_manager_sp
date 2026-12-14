@@ -121,7 +121,8 @@ function renderSyncResult({ summary, warnings }) {
     [summary.contentUpdated, 'archivos actualizados'],
     [summary.contentDeleted, 'archivos eliminados (ya no están en Drive)'],
     [summary.projectsDeleted, 'proyectos eliminados (ya no están en Drive)'],
-    [summary.publicationsDeleted, 'publicaciones eliminadas (su archivo ya no está)'],
+    [summary.publicationsDeleted, 'publicaciones eliminadas (sus archivos ya no están)'],
+    [summary.publicationsTrimmed, 'carruseles a los que se les quitó un archivo borrado'],
   ].filter(([count]) => count > 0);
 
   const warningItems = warnings

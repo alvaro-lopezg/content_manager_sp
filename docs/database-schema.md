@@ -42,11 +42,11 @@ Un archivo de Drive. **ID del documento = ID del archivo en Drive.**
 
 ## publications
 
-Una pieza en una red. Programar una pieza en 3 redes crea 3 documentos.
+Una o varias piezas (carrusel) en una red. Programar en 3 redes crea 3 documentos.
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| contentId | string | ID de `content` (= ID del archivo en Drive). No cambia |
+| contentIds | array\<string\> | IDs de `content` (= IDs de archivo en Drive) en el orden del carrusel. 1 a 20, todas del mismo proyecto. Más de una solo con Instagram/TikTok `CAROUSEL` o Facebook `POST`. Solo puede perder elementos (la sincronización quita archivos borrados). Documentos anteriores tenían `contentId` (string); el Planificador los convierte a `contentIds: [contentId]` al abrirse |
 | projectId | string | Proyecto de la pieza. No cambia |
 | platform | string | `INSTAGRAM` · `TIKTOK` · `YOUTUBE` · `FACEBOOK`. No cambia |
 | format | string | Instagram: `REEL` `POST` `CAROUSEL` `STORY` · TikTok: `VIDEO` `CAROUSEL` · YouTube: `SHORT` `VIDEO` · Facebook: `REEL` `POST` `STORY` |
@@ -58,7 +58,7 @@ Una pieza en una red. Programar una pieza en 3 redes crea 3 documentos.
 | publicationUrl | string \| null | `https://...`, solo si `PUBLISHED` |
 | createdAt, updatedAt | timestamp | |
 
-Desde la app no se borran: se cancelan. La sincronización las borra cuando su archivo desaparece de Drive.
+Desde la app no se borran: se cancelan. La sincronización quita de `contentIds` los archivos que desaparecen de Drive y borra la publicación si no le queda ninguno.
 
 ## settings
 
@@ -85,9 +85,9 @@ Cada usuario solo puede leer su propio documento.
 ## Relaciones
 
 ```
-projects 1 ── N content 1 ── N publications (una por red)
+projects 1 ── N content N ── N publications (una por red; un carrusel agrupa varias piezas)
 ```
 
 ## Índices
 
-Ninguno compuesto. El Planificador hace dos consultas simples: `scheduledAt` en el rango del mes visible, y `status == DRAFT`.
+Ninguno compuesto. Consultas simples: `scheduledAt` en un rango (mes visible, hoy), `status ==` (borradores, programadas), `contentIds array-contains` (estado de una pieza) y `contentId != null` (conversión de documentos anteriores).

@@ -15,6 +15,7 @@ export {
   where,
   orderBy,
   serverTimestamp,
+  deleteField,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 export const db = getFirestore(firebaseApp);

@@ -76,11 +76,18 @@ export const PUBLICATION_STATUS_LABELS = Object.freeze({
 
 // Social platforms and the formats each one supports. Codes are stored in Firestore;
 // firestore.rules repeats this table to validate platform/format pairs.
+// multiFileFormats: formats that accept several files in one publication (mirrored in firestore.rules).
 export const PLATFORMS = Object.freeze({
-  INSTAGRAM: { name: 'Instagram', formats: { REEL: 'Reel', POST: 'Post', CAROUSEL: 'Carrusel', STORY: 'Story' } },
-  TIKTOK: { name: 'TikTok', formats: { VIDEO: 'Video', CAROUSEL: 'Carrusel' } },
-  YOUTUBE: { name: 'YouTube', formats: { SHORT: 'Short', VIDEO: 'Video' } },
-  FACEBOOK: { name: 'Facebook', formats: { REEL: 'Reel', POST: 'Post', STORY: 'Story' } },
+  INSTAGRAM: { name: 'Instagram', formats: { REEL: 'Reel', POST: 'Post', CAROUSEL: 'Carrusel', STORY: 'Story' }, multiFileFormats: ['CAROUSEL'] },
+  TIKTOK: { name: 'TikTok', formats: { VIDEO: 'Video', CAROUSEL: 'Carrusel' }, multiFileFormats: ['CAROUSEL'] },
+  YOUTUBE: { name: 'YouTube', formats: { SHORT: 'Short', VIDEO: 'Video' }, multiFileFormats: [] },
+  FACEBOOK: { name: 'Facebook', formats: { REEL: 'Reel', POST: 'Post', STORY: 'Story' }, multiFileFormats: ['POST'] },
 });
+
+// Ordered pieces of a publication. Older documents stored a single `contentId`.
+export function publicationContentIds(data) {
+  if (Array.isArray(data.contentIds)) return data.contentIds;
+  return data.contentId ? [data.contentId] : [];
+}
 
 export const APP_LOCALE = 'es-CO';
