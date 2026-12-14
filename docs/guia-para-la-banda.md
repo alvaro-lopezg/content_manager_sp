@@ -28,6 +28,7 @@ Reglas para que la app lo lea:
 - **Nombres de carpeta** de proyectos y canciones: en MAYÚSCULAS, con `_` en lugar de espacios y sin tildes. Por ejemplo, `UN_BOLERO` o `01_INTRO`.
 - **Carpetas de tipo:** solo `REELS`, `BTS`, `PHOTOS` y `COVERS`. Los archivos van dentro de ellas.
 - **Lo que no siga la estructura** no se importa; la app te dice qué archivos y carpetas quedaron fuera.
+- **Las canciones aparecen apenas creas su carpeta**, aunque todavía esté vacía.
 - **Mover o renombrar archivos** dentro de Drive no pierde su estado ni sus publicaciones en la app.
 
 ## 2. Inventario: qué material hay

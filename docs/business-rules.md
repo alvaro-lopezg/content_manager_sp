@@ -55,7 +55,7 @@ Sencillo: Content_tracker/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>
 ```
 
 - Un proyecto es **álbum** si tiene al menos una carpeta de canción; si no, es **sencillo**. Se detecta en cada sincronización.
-- Carpeta de canción: nombre en MAYÚSCULAS, números y `_` (igual que un proyecto) que contiene al menos una carpeta de tipo. Una carpeta con nombre válido pero sin carpetas de tipo se reporta como advertencia y no convierte el proyecto en álbum.
+- Carpeta de canción: nombre en MAYÚSCULAS, números y `_` (igual que un proyecto) que está **vacía** o contiene al menos una carpeta de tipo. Las canciones vacías se listan igual (se guardan en `projects.songs`). Una carpeta con nombre válido que tiene archivos u otras carpetas pero ninguna carpeta de tipo se reporta como advertencia y no convierte el proyecto en álbum. Ojo: una carpeta vacía con nombre válido en un sencillo (por ejemplo `VIDEOS/`) lo convierte en álbum.
 - Si la carpeta de la canción empieza con número (`01_INTRO`), es el número de pista: se muestra "01 · Intro" y ordena las canciones.
 - Dentro de una canción solo valen carpetas de tipo; archivos sueltos u otras carpetas se reportan como advertencia.
 - Mover un archivo entre canciones, o de un sencillo a una canción, conserva su estado, notas y publicaciones (el ID de Drive no cambia).

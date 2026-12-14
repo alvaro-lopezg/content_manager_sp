@@ -47,9 +47,15 @@ function pluralizeSongs(count) {
   return `${count} ${count === 1 ? 'canción' : 'canciones'}`;
 }
 
-// Songs of an album, in track order: [{ code, label, folderId, items }].
-function groupBySong(items) {
-  const songs = new Map();
+// Songs of an album in track order: [{ code, label, folderId, items }]. Starts from the song folders
+// recorded by the sync (empty songs included) and adds any song only known from its content.
+function groupBySong(project, items) {
+  const songs = new Map(
+    project.songs.map((song) => [
+      song.code,
+      { code: song.code, label: songLabel({ songCode: song.code, songName: song.name }), folderId: song.folderId, items: [] },
+    ]),
+  );
   for (const item of items.filter((candidate) => candidate.songCode)) {
     if (!songs.has(item.songCode)) {
       songs.set(item.songCode, { code: item.songCode, label: songLabel(item), folderId: item.songFolderId, items: [] });
@@ -61,7 +67,7 @@ function groupBySong(items) {
 
 function projectTypeText(project, items) {
   if (project.type !== 'ALBUM') return PROJECT_TYPE_LABELS.SINGLE;
-  return `${PROJECT_TYPE_LABELS.ALBUM} · ${pluralizeSongs(groupBySong(items).length)}`;
+  return `${PROJECT_TYPE_LABELS.ALBUM} · ${pluralizeSongs(groupBySong(project, items).length)}`;
 }
 
 function driveButton(folderId) {
@@ -266,7 +272,7 @@ async function renderProjectContent(container, projectId, songCode) {
 
   const refresh = () => renderProjectContent(container, projectId, songCode);
   if (songCode) {
-    const song = groupBySong(items).find((candidate) => candidate.code === songCode);
+    const song = groupBySong(project, items).find((candidate) => candidate.code === songCode);
     container.innerHTML = song
       ? renderSongPage(project, song)
       : renderNotFound('Canción no encontrada', `#/inventory/${encodeURIComponent(project.id)}`, `Volver a ${escapeHtml(project.name)}`);
@@ -307,7 +313,7 @@ function renderSinglePage(project, items) {
 }
 
 function renderAlbumPage(project, items) {
-  const songs = groupBySong(items);
+  const songs = groupBySong(project, items);
   const albumItems = items.filter((item) => !item.songCode);
   const songCards = songs
     .map(
@@ -342,7 +348,12 @@ function renderSongPage(project, song) {
       <span>${escapeHtml(song.label)}</span>
     </nav>
     ${renderProjectHeader(project, song.items, song.folderId, song.label, `${project.name} · ${song.code}`)}
-    ${renderTypeSections(song.items)}`;
+    ${
+      renderTypeSections(song.items) ||
+      `<section class="card empty-state">
+         <p>Esta canción aún no tiene contenido. Crea dentro de su carpeta REELS, BTS, PHOTOS o COVERS, sube los archivos y sincroniza.</p>
+       </section>`
+    }`;
 }
 
 function bindContentRows(container, items, onSaved) {

@@ -5,8 +5,8 @@
 //   Single: <root>/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>
 //   Album:  <root>/<PROJECT_CODE>/<SONG_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>
 //           (an album can also have type folders of its own, for album-wide content)
-// A project is an album when it has at least one song folder: a validly named folder that
-// contains at least one type folder. Anything else is reported as a warning and skipped.
+// A project is an album when it has at least one song folder: a validly named folder that is
+// empty or contains at least one type folder. Anything else is reported as a warning and skipped.
 
 import { DRIVE_TYPE_FOLDERS, LEGACY_CONTENT_STATUS } from '../../utils/constants.js';
 
@@ -70,8 +70,21 @@ export function songNameFromCode(code) {
 const isFolderItem = (item) => Array.isArray(item.children);
 const isTypeFolder = (item) => isFolderItem(item) && Boolean(typeFromFolderName(item.name));
 
+// Empty song folders count too, so songs show up before their material is uploaded.
 function isSongFolder(item) {
-  return isFolderItem(item) && !isTypeFolder(item) && isProjectFolderName(item.name) && item.children.some(isTypeFolder);
+  return (
+    isFolderItem(item) &&
+    !isTypeFolder(item) &&
+    isProjectFolderName(item.name) &&
+    (item.children.length === 0 || item.children.some(isTypeFolder))
+  );
+}
+
+const byTrackOrder = (a, b) => a.code.localeCompare(b.code, 'es', { numeric: true });
+
+// Same songs, same order: used to skip writes when nothing changed.
+export function sameSongs(a = [], b = []) {
+  return a.length === b.length && a.every((song, index) => song.code === b[index].code && song.name === b[index].name && song.folderId === b[index].folderId);
 }
 
 // Files of one type folder; nested folders are reported and skipped.
@@ -91,13 +104,13 @@ function collectTypeFolder(typeFolder, basePath, song, warnings) {
 /**
  * Interprets the folder tree of one project (pure).
  * children: Drive items of the project folder; folders carry `children` (listed down to the files).
- * Returns { code, folderId, type, files, songCodes, warnings }.
+ * Returns { code, folderId, type, files, songs: [{ code, name, folderId }] (track order), warnings }.
  */
 export function interpretProjectTree(projectFolder, children) {
   const code = projectFolder.name.trim();
   const warnings = [];
   const files = [];
-  const songCodes = [];
+  const songs = [];
 
   for (const child of children) {
     if (!isFolderItem(child)) {
@@ -106,7 +119,7 @@ export function interpretProjectTree(projectFolder, children) {
       files.push(...collectTypeFolder(child, code, null, warnings));
     } else if (isSongFolder(child)) {
       const song = { code: child.name.trim(), id: child.id };
-      songCodes.push(song.code);
+      songs.push({ code: song.code, name: songNameFromCode(song.code), folderId: song.id });
       const songPath = `${code}/${child.name}`;
       for (const item of child.children) {
         if (!isFolderItem(item)) warnings.push({ kind: 'FILE_IN_SONG_OUTSIDE_TYPE_FOLDER', path: `${songPath}/${item.name}` });
@@ -121,17 +134,17 @@ export function interpretProjectTree(projectFolder, children) {
   return {
     code,
     folderId: projectFolder.id,
-    type: songCodes.length > 0 ? PROJECT_TYPE.ALBUM : PROJECT_TYPE.SINGLE,
+    type: songs.length > 0 ? PROJECT_TYPE.ALBUM : PROJECT_TYPE.SINGLE,
     files,
-    songCodes: songCodes.sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+    songs: songs.sort(byTrackOrder),
     warnings,
   };
 }
 
 /**
  * Builds the change list.
- * @param scan { projects: [{ folderId, code, type, files: [{ id, name, mimeType, webViewLink, modifiedTime, type, songCode, songName, songFolderId }] }] }
- * @param existingProjects [{ id, code, type, driveFolderId, inDrive }]
+ * @param scan { projects: [{ folderId, code, type, songs, files: [{ id, name, mimeType, webViewLink, modifiedTime, type, songCode, songName, songFolderId }] }] }
+ * @param existingProjects [{ id, code, type, songs, driveFolderId, inDrive }]
  * @param existingContent  [{ id, name, code, fileName, projectId, type, songCode, songName, songFolderId, driveUrl, mimeType, driveModifiedTime, inDrive }]
  * @param existingPublications [{ id, contentIds }]
  * Content changes reference projects by code (`projectCode`), because new projects have no ID yet.
@@ -166,14 +179,21 @@ export function planSync(scan, existingProjects, existingContent, existingPublic
         code: scannedProject.code,
         name: humanizeCode(scannedProject.code),
         type: scannedProject.type,
+        songs: scannedProject.songs ?? [],
         driveFolderId: scannedProject.folderId,
       });
     } else if (
       existingProject.driveFolderId !== scannedProject.folderId ||
       existingProject.inDrive !== true ||
-      existingProject.type !== scannedProject.type
+      existingProject.type !== scannedProject.type ||
+      !sameSongs(existingProject.songs, scannedProject.songs ?? [])
     ) {
-      plan.projectUpdates.push({ id: existingProject.id, driveFolderId: scannedProject.folderId, type: scannedProject.type });
+      plan.projectUpdates.push({
+        id: existingProject.id,
+        driveFolderId: scannedProject.folderId,
+        type: scannedProject.type,
+        songs: scannedProject.songs ?? [],
+      });
     }
 
     for (const file of scannedProject.files) {

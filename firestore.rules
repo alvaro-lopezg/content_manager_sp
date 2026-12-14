@@ -47,10 +47,12 @@ service cloud.firestore {
     // Created and updated by the Drive sync. type is SINGLE or ALBUM (album = has song folders).
 
     function isValidProject(data) {
-      return data.keys().hasOnly(['name', 'code', 'type', 'description', 'status', 'driveFolderId', 'inDrive', 'createdAt', 'updatedAt'])
+      return data.keys().hasOnly(['name', 'code', 'type', 'songs', 'description', 'status', 'driveFolderId', 'inDrive', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
         && data.code is string && data.code.matches('^[A-Z0-9_]{2,40}$')
         && data.type in ['SINGLE', 'EP', 'ALBUM', 'SERIES']
+        // Song folders of an album, in track order: [{ code, name, folderId }].
+        && (!('songs' in data) || (data.songs is list && data.songs.size() <= 100))
         && data.description is string && data.description.size() <= 500
         && data.status in ['ACTIVE', 'ARCHIVED']
         && optionalString(data, 'driveFolderId')

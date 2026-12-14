@@ -80,6 +80,7 @@ async function applyPlan(plan, existingProjects) {
         name: project.name,
         code: project.code,
         type: project.type,
+        songs: project.songs,
         description: '',
         status: 'ACTIVE',
         driveFolderId: project.driveFolderId,
@@ -95,6 +96,7 @@ async function applyPlan(plan, existingProjects) {
       batch.update(doc(db, 'projects', update.id), {
         driveFolderId: update.driveFolderId,
         type: update.type,
+        songs: update.songs,
         inDrive: true,
         updatedAt: serverTimestamp(),
       }),

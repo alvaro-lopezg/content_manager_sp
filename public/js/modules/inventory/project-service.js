@@ -8,6 +8,7 @@ function toProject(snapshot) {
     name: data.name,
     code: data.code,
     type: data.type === 'ALBUM' ? 'ALBUM' : 'SINGLE',
+    songs: Array.isArray(data.songs) ? data.songs : [],
     driveFolderId: data.driveFolderId ?? null,
     inDrive: data.inDrive !== false,
   };

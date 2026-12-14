@@ -11,6 +11,7 @@ Un sencillo o un álbum: una carpeta dentro de `Content_tracker`.
 | name | string | "Un Bolero" |
 | code | string | `UN_BOLERO`. Coincide con la carpeta en Drive. Único. |
 | type | string | `SINGLE` · `ALBUM`. Lo pone la sincronización: `ALBUM` si la carpeta tiene subcarpetas de canciones (las reglas aceptan también `EP` y `SERIES`, sin uso) |
+| songs | array\<map\> | Solo álbumes: carpetas de canciones en orden de pista, `{ code, name, folderId }`. Incluye canciones vacías. Lo escribe la sincronización |
 | description | string | |
 | status | string | `ACTIVE` · `ARCHIVED` |
 | createdAt | timestamp | `serverTimestamp()` |
