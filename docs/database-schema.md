@@ -4,13 +4,13 @@ Colecciones: `projects`, `content`, `publications`, más `settings` y `allowedUs
 
 ## projects
 
-Canción, álbum o serie.
+Un sencillo o un álbum: una carpeta dentro de `Content_tracker`.
 
 | Campo | Tipo | Notas |
 |---|---|---|
 | name | string | "Un Bolero" |
 | code | string | `UN_BOLERO`. Coincide con la carpeta en Drive. Único. |
-| type | string | `SINGLE` · `EP` · `ALBUM` · `SERIES` |
+| type | string | `SINGLE` · `ALBUM`. Lo pone la sincronización: `ALBUM` si la carpeta tiene subcarpetas de canciones (las reglas aceptan también `EP` y `SERIES`, sin uso) |
 | description | string | |
 | status | string | `ACTIVE` · `ARCHIVED` |
 | createdAt | timestamp | `serverTimestamp()` |
@@ -18,7 +18,7 @@ Canción, álbum o serie.
 | driveFolderId | string | ID de la carpeta del proyecto en Drive (lo pone la sincronización) |
 | inDrive | boolean | Siempre `true`; lo que sale de Drive se borra en la sincronización |
 
-Los proyectos los crea la sincronización a partir de las subcarpetas (nombre derivado del código, tipo `SINGLE`). La app no los edita; `type`, `status` y `description` quedan reservados. `code` no se puede cambiar después de crear el proyecto (lo exige la regla de seguridad). La sincronización borra el proyecto cuando su carpeta desaparece de Drive.
+Los proyectos los crea la sincronización a partir de las subcarpetas (nombre derivado del código; tipo detectado en cada sincronización). La app no los edita; `status` y `description` quedan reservados. `code` no se puede cambiar después de crear el proyecto (lo exige la regla de seguridad). La sincronización borra el proyecto cuando su carpeta desaparece de Drive.
 
 ## content
 
@@ -31,6 +31,9 @@ Un archivo de Drive. **ID del documento = ID del archivo en Drive.**
 | fileName | string | Drive | Nombre completo del archivo |
 | projectId | string | Drive | Proyecto de la carpeta que lo contiene |
 | type | string | Drive | Por subcarpeta: REELS→`REEL`, BTS→`BTS`, PHOTOS→`PHOTO`, COVERS→`COVER` |
+| songCode | string | Drive | Carpeta de la canción dentro de un álbum (`01_INTRO`). `''` en sencillos y en contenido del álbum completo |
+| songName | string | Drive | Nombre legible de la canción sin el número de pista: `01_INTRO` → "Intro". Se muestra como "01 · Intro" |
+| songFolderId | string | Drive | ID de la carpeta de la canción en Drive. `''` si no hay canción |
 | driveFileId | string | Drive | Igual al ID del documento |
 | driveUrl | string | Drive | `webViewLink` |
 | mimeType | string | Drive | |

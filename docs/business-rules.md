@@ -49,7 +49,15 @@ Valores anteriores (`READY`, `ARCHIVED`) se leen como Por publicar / Descartado,
 ## Convención de Google Drive
 
 ```
-Content_tracker/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>
+Sencillo: Content_tracker/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>
+Álbum:    Content_tracker/<PROJECT_CODE>/<SONG_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>
+          Content_tracker/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>   (contenido del álbum completo)
 ```
+
+- Un proyecto es **álbum** si tiene al menos una carpeta de canción; si no, es **sencillo**. Se detecta en cada sincronización.
+- Carpeta de canción: nombre en MAYÚSCULAS, números y `_` (igual que un proyecto) que contiene al menos una carpeta de tipo. Una carpeta con nombre válido pero sin carpetas de tipo se reporta como advertencia y no convierte el proyecto en álbum.
+- Si la carpeta de la canción empieza con número (`01_INTRO`), es el número de pista: se muestra "01 · Intro" y ordena las canciones.
+- Dentro de una canción solo valen carpetas de tipo; archivos sueltos u otras carpetas se reportan como advertencia.
+- Mover un archivo entre canciones, o de un sencillo a una canción, conserva su estado, notas y publicaciones (el ID de Drive no cambia).
 
 Ejemplos de archivo: `UB_R01_Fragmento_1.mp4`, `UB_BTS_01.mp4`, `UB_PH_01.jpg`, `UB_COVER.jpg`.

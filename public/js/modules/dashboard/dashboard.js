@@ -1,5 +1,5 @@
 import { describeFirestoreError } from '../../firebase/firestore.js';
-import { CONTENT_STATUS, CONTENT_TYPE_LABELS } from '../../utils/constants.js';
+import { CONTENT_STATUS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
 import { escapeHtml } from '../../utils/html-utils.js';
 import { loadDashboardData } from './dashboard-service.js';
 
@@ -98,10 +98,10 @@ function renderContentPanel(items, projectNames, emptyMessage) {
     .map(
       (item) => `
         <li>
-          <a class="dashboard-list__item" href="#/inventory/${encodeURIComponent(item.projectId)}">
+          <a class="dashboard-list__item" href="#/inventory/${encodeURIComponent(item.projectId)}${item.songCode ? `/${encodeURIComponent(item.songCode)}` : ''}">
             <span class="dashboard-list__text">
               <span class="table__primary">${escapeHtml(item.name)}</span>
-              <span class="table__secondary">${escapeHtml(projectNames.get(item.projectId) ?? '—')} · ${escapeHtml(CONTENT_TYPE_LABELS[item.type] ?? item.type)}</span>
+              <span class="table__secondary">${escapeHtml([projectNames.get(item.projectId) ?? '—', songLabel(item), CONTENT_TYPE_LABELS[item.type] ?? item.type].filter(Boolean).join(' · '))}</span>
             </span>
           </a>
         </li>`,

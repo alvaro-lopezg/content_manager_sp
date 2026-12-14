@@ -84,6 +84,13 @@ export const PLATFORMS = Object.freeze({
   FACEBOOK: { name: 'Facebook', formats: { REEL: 'Reel', POST: 'Post', STORY: 'Story' }, multiFileFormats: ['POST'] },
 });
 
+// Song of a piece inside an album: "01 · Intro" (track number from the folder code), "" outside songs.
+export function songLabel(item) {
+  if (!item?.songCode) return '';
+  const track = item.songCode.match(/^(\d+)_/);
+  return track ? `${track[1]} · ${item.songName}` : item.songName;
+}
+
 // Ordered pieces of a publication. Older documents stored a single `contentId`.
 export function publicationContentIds(data) {
   if (Array.isArray(data.contentIds)) return data.contentIds;

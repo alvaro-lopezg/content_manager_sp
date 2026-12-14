@@ -7,6 +7,7 @@ function toProject(snapshot) {
     id: snapshot.id,
     name: data.name,
     code: data.code,
+    type: data.type === 'ALBUM' ? 'ALBUM' : 'SINGLE',
     driveFolderId: data.driveFolderId ?? null,
     inDrive: data.inDrive !== false,
   };

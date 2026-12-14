@@ -44,7 +44,7 @@ service cloud.firestore {
     }
 
     // ---------- projects ----------
-    // Created by the Drive sync; edited in the Projects module.
+    // Created and updated by the Drive sync. type is SINGLE or ALBUM (album = has song folders).
 
     function isValidProject(data) {
       return data.keys().hasOnly(['name', 'code', 'type', 'description', 'status', 'driveFolderId', 'inDrive', 'createdAt', 'updatedAt'])
@@ -79,14 +79,19 @@ service cloud.firestore {
 
     function isValidContent(data) {
       return data.keys().hasOnly([
-          'name', 'code', 'fileName', 'projectId', 'type', 'driveFileId', 'driveUrl', 'mimeType',
-          'driveModifiedTime', 'description', 'status', 'inDrive', 'createdAt', 'updatedAt'
+          'name', 'code', 'fileName', 'projectId', 'type', 'songCode', 'songName', 'songFolderId',
+          'driveFileId', 'driveUrl', 'mimeType', 'driveModifiedTime', 'description', 'status', 'inDrive',
+          'createdAt', 'updatedAt'
         ])
         && data.name is string && data.name.size() <= 300
         && data.code is string && data.code.size() <= 100
         && data.fileName is string && data.fileName.size() <= 300
         && data.projectId is string && data.projectId.size() > 0
         && data.type in ['REEL', 'BTS', 'PHOTO', 'COVER']
+        // Song inside an album ('' for album-wide content and singles).
+        && (!('songCode' in data) || (data.songCode is string && data.songCode.matches('^([A-Z0-9_]{2,40})?$')))
+        && (!('songName' in data) || (data.songName is string && data.songName.size() <= 100))
+        && (!('songFolderId' in data) || (data.songFolderId is string && data.songFolderId.size() <= 100))
         && data.driveFileId is string
         && data.driveUrl is string && data.driveUrl.matches('^https://(drive|docs)[.]google[.]com/.*')
         && data.mimeType is string

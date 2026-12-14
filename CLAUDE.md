@@ -65,7 +65,7 @@ Google Drive is the primary multimedia storage system. Do not upload multimedia 
 
 The app reads Drive (read-only metadata, scope `drive.metadata.readonly`) when the user presses "Sincronizar con Drive" in the Inventory. Never on a timer, never on page load.
 
-- Root folder is fixed: the folder named `Content_tracker` (constant `DRIVE_ROOT_FOLDER_NAME`), found by name on every sync among folders the signed-in account can access (owned, shared, shared drives). Zero or several matches = error. `settings/drive` only records the last synced folder ID and time. Structure: `<root>/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>`.
+- Root folder is fixed: the folder named `Content_tracker` (constant `DRIVE_ROOT_FOLDER_NAME`), found by name on every sync among folders the signed-in account can access (owned, shared, shared drives). Zero or several matches = error. `settings/drive` only records the last synced folder ID and time. Structure: single `<root>/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>`; album `<root>/<PROJECT_CODE>/<SONG_CODE>/<TYPE>/<file>`, plus optional album-wide type folders. A project is an album when it has a song folder (valid code name that contains a type folder); `projects.type` is set by the sync (`SINGLE`/`ALBUM`). Content carries `songCode`, `songName`, `songFolderId` (`''` outside songs). Pure tree interpretation: `interpretProjectTree` in `drive-sync-plan.js`.
 - Each project folder creates or links a `projects` document (code = folder name). Each file creates or updates a `content` document whose ID is the Drive file ID.
 - Drive owns: file name, code, project, type, link. The app owns only content status and notes.
 - Files or projects that disappear from Drive are deleted from Firestore on the next sync, and removed from the `contentIds` of their publications; a publication left with no files is deleted. A scan with zero project folders aborts without deleting anything.
@@ -102,7 +102,7 @@ See `docs/roadmap.md` for current status.
 
 1. Application Layout ✅
 2. Login + Firestore ✅ (projects have no page of their own)
-3. Content Inventory ✅: Drive folders → content, status Por publicar / Publicado / Descartado
+3. Content Inventory ✅: Drive folders → content, status Por publicar / Publicado / Descartado; albums with song subfolders (`#/inventory/<projectId>/<songCode>`)
 4. Publication Planner: month calendar (click a day to see it and schedule on it), one publication per network + format; publishing updates content status automatically
 5. Dashboard ✅ (real data: active projects, available content, published content)
 6. Hoy (mobile publishing view): today's and overdue publications, copy caption, mark published with link

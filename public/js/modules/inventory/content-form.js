@@ -1,7 +1,7 @@
 import { openModal } from '../../components/modal.js';
 import { notify } from '../../components/notifications.js';
 import { describeFirestoreError } from '../../firebase/firestore.js';
-import { CONTENT_STATUS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from '../../utils/constants.js';
+import { CONTENT_STATUS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
 import { escapeHtml } from '../../utils/html-utils.js';
 import { updateContent, validateContentInput, ContentValidationError, CONTENT_LIMITS } from './content-service.js';
 
@@ -31,7 +31,7 @@ function renderForm(item) {
       <div class="content-summary">
         <div>
           <p class="mono content-summary__file">${escapeHtml(item.fileName)}</p>
-          <p class="text-muted">${escapeHtml(CONTENT_TYPE_LABELS[item.type] ?? item.type)}</p>
+          <p class="text-muted">${escapeHtml(CONTENT_TYPE_LABELS[item.type] ?? item.type)}${item.songCode ? ` · ${escapeHtml(songLabel(item))}` : ''}</p>
         </div>
         ${driveLink}
       </div>

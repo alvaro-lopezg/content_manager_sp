@@ -63,6 +63,8 @@ export async function loadLibrary() {
       name: data.name,
       fileName: data.fileName ?? '',
       driveUrl: data.driveUrl ?? '',
+      songCode: data.songCode ?? '',
+      songName: data.songName ?? '',
       projectId: data.projectId,
       type: data.type,
       status: normalizeContentStatus(data.status),

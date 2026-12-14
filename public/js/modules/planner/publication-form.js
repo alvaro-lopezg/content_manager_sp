@@ -1,7 +1,7 @@
 import { openModal } from '../../components/modal.js';
 import { notify } from '../../components/notifications.js';
 import { describeFirestoreError } from '../../firebase/firestore.js';
-import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from '../../utils/constants.js';
+import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
 import { toDateKey, toTimeKey, parseDateKey } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
 import { createPublications, updatePublication, PublicationValidationError } from './publication-service.js';
@@ -92,13 +92,15 @@ async function submitWithErrors(form, action) {
 function renderPiecePicker(library) {
   return library.projects
     .map((project) => {
+      // Album-wide pieces first, then each song in track order.
       const items = library.content
         .filter((item) => item.projectId === project.id && isSchedulable(item))
-        .sort((a, b) => a.fileName.localeCompare(b.fileName, 'es'));
+        .sort((a, b) => a.songCode.localeCompare(b.songCode, 'es', { numeric: true }) || a.fileName.localeCompare(b.fileName, 'es'));
       if (items.length === 0) return '';
       const rows = items
         .map(
-          (item) => `
+          (item, index) => `
+            ${item.songCode && item.songCode !== items[index - 1]?.songCode ? `<p class="piece-picker__song">${escapeHtml(songLabel(item))}</p>` : ''}
             <label class="piece-picker__item">
               <input type="checkbox" name="piece" value="${escapeHtml(item.id)}" data-project-id="${escapeHtml(item.projectId)}">
               <span class="piece-picker__name">${escapeHtml(item.name)}</span>

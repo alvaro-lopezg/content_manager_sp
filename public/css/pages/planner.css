@@ -598,3 +598,11 @@
   text-decoration-color: var(--color-border);
   overflow-wrap: anywhere;
 }
+
+.piece-picker__song {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+}

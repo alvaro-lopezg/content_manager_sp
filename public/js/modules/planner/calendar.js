@@ -1,5 +1,5 @@
 // Month grid + selected-day panel (pure: returns HTML strings).
-import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS } from '../../utils/constants.js';
+import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, songLabel } from '../../utils/constants.js';
 import {
   addDays,
   startOfWeek,
@@ -90,7 +90,7 @@ export function renderPublicationCard(publication, lookup, { showTime = true } =
         ${statusBadge}
       </span>
       <span class="pub-card__name">${escapeHtml(contentItem?.name ?? 'Pieza no encontrada')}${extraFiles > 0 ? ` <span class="pub-card__more">+${extraFiles}</span>` : ''}</span>
-      <span class="pub-card__project">${escapeHtml(lookup.projectNames.get(publication.projectId) ?? '')}</span>
+      <span class="pub-card__project">${escapeHtml([lookup.projectNames.get(publication.projectId), songLabel(contentItem)].filter(Boolean).join(' · '))}</span>
       ${publication.caption ? `<span class="pub-card__caption">${escapeHtml(publication.caption)}</span>` : ''}
     </button>`;
 }

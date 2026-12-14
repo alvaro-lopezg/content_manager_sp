@@ -2,8 +2,11 @@
 // No network or Firestore access here, so this logic can be tested in isolation.
 //
 // Expected Drive structure:
-//   <root>/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>
-// Anything else is reported as a warning and skipped.
+//   Single: <root>/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>
+//   Album:  <root>/<PROJECT_CODE>/<SONG_CODE>/<REELS|BTS|PHOTOS|COVERS>/<file>
+//           (an album can also have type folders of its own, for album-wide content)
+// A project is an album when it has at least one song folder: a validly named folder that
+// contains at least one type folder. Anything else is reported as a warning and skipped.
 
 import { DRIVE_TYPE_FOLDERS, LEGACY_CONTENT_STATUS } from '../../utils/constants.js';
 
@@ -16,7 +19,11 @@ export const WARNING_LABELS = Object.freeze({
   FILE_OUTSIDE_TYPE_FOLDER: 'Archivo fuera de REELS/BTS/PHOTOS/COVERS',
   UNKNOWN_TYPE_FOLDER: 'Subcarpeta no reconocida (usa REELS, BTS, PHOTOS o COVERS)',
   NESTED_FOLDER: 'Subcarpeta dentro de una carpeta de tipo (no se lee)',
+  FILE_IN_SONG_OUTSIDE_TYPE_FOLDER: 'Archivo suelto en la carpeta de una canción (va dentro de REELS/BTS/PHOTOS/COVERS)',
+  UNKNOWN_SONG_SUBFOLDER: 'Subcarpeta no reconocida dentro de una canción (usa REELS, BTS, PHOTOS o COVERS)',
 });
+
+export const PROJECT_TYPE = Object.freeze({ SINGLE: 'SINGLE', ALBUM: 'ALBUM' });
 
 // "UN_BOLERO" -> "Un Bolero"
 export function humanizeCode(code) {
@@ -55,11 +62,77 @@ export function isProjectFolderName(folderName) {
   return PROJECT_CODE_PATTERN.test(folderName.trim());
 }
 
+// "01_INTRO" -> "Intro", "KITCHEN_TALKS" -> "Kitchen Talks" (the track number is shown apart).
+export function songNameFromCode(code) {
+  return humanizeCode(code.replace(/^\d+_/, '')) || code;
+}
+
+const isFolderItem = (item) => Array.isArray(item.children);
+const isTypeFolder = (item) => isFolderItem(item) && Boolean(typeFromFolderName(item.name));
+
+function isSongFolder(item) {
+  return isFolderItem(item) && !isTypeFolder(item) && isProjectFolderName(item.name) && item.children.some(isTypeFolder);
+}
+
+// Files of one type folder; nested folders are reported and skipped.
+function collectTypeFolder(typeFolder, basePath, song, warnings) {
+  const type = typeFromFolderName(typeFolder.name);
+  const files = [];
+  for (const item of typeFolder.children) {
+    if (isFolderItem(item)) {
+      warnings.push({ kind: 'NESTED_FOLDER', path: `${basePath}/${typeFolder.name}/${item.name}/` });
+    } else {
+      files.push({ ...item, type, songCode: song?.code ?? '', songName: song ? songNameFromCode(song.code) : '', songFolderId: song?.id ?? '' });
+    }
+  }
+  return files;
+}
+
+/**
+ * Interprets the folder tree of one project (pure).
+ * children: Drive items of the project folder; folders carry `children` (listed down to the files).
+ * Returns { code, folderId, type, files, songCodes, warnings }.
+ */
+export function interpretProjectTree(projectFolder, children) {
+  const code = projectFolder.name.trim();
+  const warnings = [];
+  const files = [];
+  const songCodes = [];
+
+  for (const child of children) {
+    if (!isFolderItem(child)) {
+      warnings.push({ kind: 'FILE_OUTSIDE_TYPE_FOLDER', path: `${code}/${child.name}` });
+    } else if (isTypeFolder(child)) {
+      files.push(...collectTypeFolder(child, code, null, warnings));
+    } else if (isSongFolder(child)) {
+      const song = { code: child.name.trim(), id: child.id };
+      songCodes.push(song.code);
+      const songPath = `${code}/${child.name}`;
+      for (const item of child.children) {
+        if (!isFolderItem(item)) warnings.push({ kind: 'FILE_IN_SONG_OUTSIDE_TYPE_FOLDER', path: `${songPath}/${item.name}` });
+        else if (isTypeFolder(item)) files.push(...collectTypeFolder(item, songPath, song, warnings));
+        else warnings.push({ kind: 'UNKNOWN_SONG_SUBFOLDER', path: `${songPath}/${item.name}/` });
+      }
+    } else {
+      warnings.push({ kind: 'UNKNOWN_TYPE_FOLDER', path: `${code}/${child.name}/` });
+    }
+  }
+
+  return {
+    code,
+    folderId: projectFolder.id,
+    type: songCodes.length > 0 ? PROJECT_TYPE.ALBUM : PROJECT_TYPE.SINGLE,
+    files,
+    songCodes: songCodes.sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+    warnings,
+  };
+}
+
 /**
  * Builds the change list.
- * @param scan { projects: [{ folderId, code, files: [{ id, name, mimeType, webViewLink, modifiedTime, type }] }] }
- * @param existingProjects [{ id, code, driveFolderId, inDrive }]
- * @param existingContent  [{ id, name, code, fileName, projectId, type, driveUrl, mimeType, driveModifiedTime, inDrive }]
+ * @param scan { projects: [{ folderId, code, type, files: [{ id, name, mimeType, webViewLink, modifiedTime, type, songCode, songName, songFolderId }] }] }
+ * @param existingProjects [{ id, code, type, driveFolderId, inDrive }]
+ * @param existingContent  [{ id, name, code, fileName, projectId, type, songCode, songName, songFolderId, driveUrl, mimeType, driveModifiedTime, inDrive }]
  * @param existingPublications [{ id, contentIds }]
  * Content changes reference projects by code (`projectCode`), because new projects have no ID yet.
  * Projects and files no longer in Drive are deleted. A publication loses the deleted files
@@ -89,9 +162,18 @@ export function planSync(scan, existingProjects, existingContent, existingPublic
     const existingProject = projectsByCode.get(scannedProject.code);
 
     if (!existingProject) {
-      plan.projectCreates.push({ code: scannedProject.code, name: humanizeCode(scannedProject.code), driveFolderId: scannedProject.folderId });
-    } else if (existingProject.driveFolderId !== scannedProject.folderId || existingProject.inDrive !== true) {
-      plan.projectUpdates.push({ id: existingProject.id, driveFolderId: scannedProject.folderId });
+      plan.projectCreates.push({
+        code: scannedProject.code,
+        name: humanizeCode(scannedProject.code),
+        type: scannedProject.type,
+        driveFolderId: scannedProject.folderId,
+      });
+    } else if (
+      existingProject.driveFolderId !== scannedProject.folderId ||
+      existingProject.inDrive !== true ||
+      existingProject.type !== scannedProject.type
+    ) {
+      plan.projectUpdates.push({ id: existingProject.id, driveFolderId: scannedProject.folderId, type: scannedProject.type });
     }
 
     for (const file of scannedProject.files) {
@@ -102,6 +184,9 @@ export function planSync(scan, existingProjects, existingContent, existingPublic
         code,
         fileName: file.name,
         type: file.type,
+        songCode: file.songCode ?? '',
+        songName: file.songName ?? '',
+        songFolderId: file.songFolderId ?? '',
         driveUrl: file.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(file.id)}/view`,
         mimeType: file.mimeType,
         driveModifiedTime: file.modifiedTime ?? '',
@@ -117,7 +202,7 @@ export function planSync(scan, existingProjects, existingContent, existingPublic
       const isSameProject = projectCodeById.get(existingItem.projectId) === scannedProject.code;
       const migratedStatus = LEGACY_CONTENT_STATUS[existingItem.status];
       const hasChanges =
-        !isSameProject || Boolean(migratedStatus) || Object.entries(driveFields).some(([field, value]) => existingItem[field] !== value);
+        !isSameProject || Boolean(migratedStatus) || Object.entries(driveFields).some(([field, value]) => (existingItem[field] ?? '') !== value);
       if (hasChanges) {
         plan.contentUpdates.push({
           id: file.id,

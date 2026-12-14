@@ -3,7 +3,7 @@
 import { describeFirestoreError } from '../../firebase/firestore.js';
 import { formatTime, formatDayMonth, formatLongDate, startOfDay, addDays } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
-import { PLATFORMS, PUBLICATION_STATUS, CONTENT_TYPE_LABELS } from '../../utils/constants.js';
+import { PLATFORMS, PUBLICATION_STATUS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
 import { notify } from '../../components/notifications.js';
 import { loadLibrary, listPublicationsBetween, listScheduled, updatePublication, migrateLegacyPublications, PublicationValidationError } from './publication-service.js';
 import { buildCopyText, selectTodayPublications, markPublishedInput } from './publication-model.js';
@@ -89,7 +89,7 @@ function renderCard(publication, lookup, { overdue = false } = {}) {
         ${overdue ? '<span class="badge badge--cancelled">Atrasada</span>' : ''}
       </header>
       <h3 class="today-card__name">${escapeHtml(contentItem?.name ?? 'Pieza no encontrada')}${isCarousel ? ` <span class="today-card__more">+${contentItems.length - 1}</span>` : ''}</h3>
-      <p class="today-card__project">${escapeHtml(lookup.projectNames.get(publication.projectId) ?? '')}${
+      <p class="today-card__project">${escapeHtml([lookup.projectNames.get(publication.projectId), songLabel(contentItem)].filter(Boolean).join(' · '))}${
         isCarousel
           ? ` · Carrusel de ${contentItems.length} archivos`
           : contentItem

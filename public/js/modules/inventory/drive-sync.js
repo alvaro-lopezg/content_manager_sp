@@ -5,7 +5,7 @@
 import { db, collection, doc, getDocs, writeBatch, serverTimestamp, deleteField } from '../../firebase/firestore.js';
 import { publicationContentIds } from '../../utils/constants.js';
 import { FOLDER_MIME_TYPE, listFolderChildren } from '../../drive/drive-api.js';
-import { planSync, summarizePlan, isProjectFolderName, typeFromFolderName } from './drive-sync-plan.js';
+import { planSync, summarizePlan, isProjectFolderName, interpretProjectTree } from './drive-sync-plan.js';
 
 const MAX_WRITES_PER_BATCH = 400; // Firestore limit is 500
 
@@ -13,41 +13,16 @@ export class SyncAbortedError extends Error {}
 
 const isFolder = (item) => item.mimeType === FOLDER_MIME_TYPE;
 
-async function scanProjectFolder(token, projectFolder, warnings) {
-  const projectPath = projectFolder.name;
-  const children = await listFolderChildren(token, projectFolder.id);
-  const files = [];
-
-  const typeFolders = [];
-  for (const child of children) {
-    if (!isFolder(child)) {
-      warnings.push({ kind: 'FILE_OUTSIDE_TYPE_FOLDER', path: `${projectPath}/${child.name}` });
-      continue;
-    }
-    const type = typeFromFolderName(child.name);
-    if (!type) {
-      warnings.push({ kind: 'UNKNOWN_TYPE_FOLDER', path: `${projectPath}/${child.name}/` });
-      continue;
-    }
-    typeFolders.push({ folder: child, type });
-  }
-
-  const typeFolderContents = await Promise.all(
-    typeFolders.map(async ({ folder, type }) => ({ folder, type, items: await listFolderChildren(token, folder.id) })),
+// Lists a folder down to `depth` levels; each folder item gets its `children`.
+// Project depth 3 covers <PROJECT>/<SONG>/<TYPE>/<file>.
+async function listTree(token, folderId, depth) {
+  const items = await listFolderChildren(token, folderId);
+  return Promise.all(
+    items.map(async (item) => (isFolder(item) ? { ...item, children: depth > 1 ? await listTree(token, item.id, depth - 1) : [] } : item)),
   );
-
-  for (const { folder, type, items } of typeFolderContents) {
-    for (const item of items) {
-      if (isFolder(item)) {
-        warnings.push({ kind: 'NESTED_FOLDER', path: `${projectPath}/${folder.name}/${item.name}/` });
-      } else {
-        files.push({ ...item, type });
-      }
-    }
-  }
-
-  return { folderId: projectFolder.id, code: projectFolder.name.trim(), files };
 }
+
+const PROJECT_TREE_DEPTH = 3;
 
 async function scanDrive(token, rootFolderId) {
   const warnings = [];
@@ -64,7 +39,10 @@ async function scanDrive(token, rootFolderId) {
     }
   }
 
-  const projects = await Promise.all(projectFolders.map((folder) => scanProjectFolder(token, folder, warnings)));
+  const projects = await Promise.all(
+    projectFolders.map(async (folder) => interpretProjectTree(folder, await listTree(token, folder.id, PROJECT_TREE_DEPTH))),
+  );
+  projects.forEach((project) => warnings.push(...project.warnings));
   return { projects, warnings };
 }
 
@@ -101,7 +79,7 @@ async function applyPlan(plan, existingProjects) {
       batch.set(reference, {
         name: project.name,
         code: project.code,
-        type: 'SINGLE',
+        type: project.type,
         description: '',
         status: 'ACTIVE',
         driveFolderId: project.driveFolderId,
@@ -114,7 +92,12 @@ async function applyPlan(plan, existingProjects) {
 
   for (const update of plan.projectUpdates) {
     operations.push((batch) =>
-      batch.update(doc(db, 'projects', update.id), { driveFolderId: update.driveFolderId, inDrive: true, updatedAt: serverTimestamp() }),
+      batch.update(doc(db, 'projects', update.id), {
+        driveFolderId: update.driveFolderId,
+        type: update.type,
+        inDrive: true,
+        updatedAt: serverTimestamp(),
+      }),
     );
   }
 

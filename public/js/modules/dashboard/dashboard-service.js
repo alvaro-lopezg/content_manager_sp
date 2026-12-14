@@ -21,6 +21,8 @@ export async function loadDashboardData() {
       fileName: data.fileName ?? '',
       projectId: data.projectId,
       type: data.type,
+      songCode: data.songCode ?? '',
+      songName: data.songName ?? '',
       status: normalizeContentStatus(data.status),
       inDrive: data.inDrive !== false,
     };
