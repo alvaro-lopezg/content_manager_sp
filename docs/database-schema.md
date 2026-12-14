@@ -60,6 +60,9 @@ Una o varias piezas (carrusel) en una red. Programar en 3 redes crea 3 documento
 | caption | string | Máx. 2200 |
 | hashtags | array\<string\> | Máx. 30, cada uno con `#` |
 | publicationUrl | string \| null | `https://...`, solo si `PUBLISHED` |
+| notifyEmails | array\<string\> | Invitados de Google Calendar (máx. 20, minúsculas). `[]` = sin evento |
+| calendarEventId | string \| null | ID del evento en Google Calendar |
+| calendarOwner | string \| null | Correo de quien creó el evento (en su calendario principal). Solo esa persona puede cambiarlo |
 | createdAt, updatedAt | timestamp | |
 
 Desde la app se cancelan o se eliminan (con confirmación; recalcula el estado de sus piezas). La sincronización quita de `contentIds` los archivos que desaparecen de Drive y borra la publicación si no le queda ninguno.
@@ -94,4 +97,4 @@ projects 1 ── N content N ── N publications (una por red; un carrusel ag
 
 ## Índices
 
-Ninguno compuesto. Consultas simples: `scheduledAt` en un rango (mes visible, hoy), `status ==` (borradores, programadas), `contentIds array-contains` (estado de una pieza) y `contentId != null` (conversión de documentos anteriores).
+`allowedUsers` se puede listar (miembros, para elegir invitados). Ninguno compuesto. Consultas simples: `scheduledAt` en un rango (mes visible, hoy), `status ==` (borradores, programadas), `contentIds array-contains` (estado de una pieza) y `contentId != null` (conversión de documentos anteriores).

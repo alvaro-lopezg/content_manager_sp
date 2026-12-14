@@ -4,10 +4,122 @@ import { describeFirestoreError } from '../../firebase/firestore.js';
 import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, songLabel } from '../../utils/constants.js';
 import { toDateKey, toTimeKey, parseDateKey } from '../../utils/date-utils.js';
 import { escapeHtml } from '../../utils/html-utils.js';
-import { createPublications, updatePublication, deletePublication, PublicationValidationError } from './publication-service.js';
-import { isSchedulable, validateContentSelection, formatsForFileCount, PUBLICATION_LIMITS } from './publication-model.js';
+import { requestCalendarAccessToken, clearCalendarAccessToken, describeCalendarAuthError, currentUserEmail } from '../../firebase/auth.js';
+import { describeCalendarError, isCalendarAuthExpired, CalendarApiError } from '../../calendar/calendar-api.js';
+import { createPublications, updatePublication, deletePublication, syncCalendarEvent, PublicationValidationError } from './publication-service.js';
+import { isSchedulable, validateContentSelection, formatsForFileCount, parseNotifyEmails, calendarAction, PUBLICATION_LIMITS } from './publication-model.js';
 
 const DEFAULT_TIME = '19:00';
+const LAST_INVITEES_KEY = 'soulInPill.lastInvitees';
+
+// ---------- Google Calendar invitations ----------
+
+function projectNamesOf(library) {
+  return new Map(library.projects.map((project) => [project.id, project.name]));
+}
+
+function rememberedInvitees(members) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LAST_INVITEES_KEY));
+    if (Array.isArray(stored)) return stored;
+  } catch {
+    // Nothing stored yet.
+  }
+  return members.map((member) => member.email); // first time: everyone
+}
+
+function rememberInvitees(emails) {
+  localStorage.setItem(LAST_INVITEES_KEY, JSON.stringify(emails));
+}
+
+function renderNotifyFields(members, selectedEmails) {
+  const memberEmails = new Set(members.map((member) => member.email));
+  const extraEmails = selectedEmails.filter((email) => !memberEmails.has(email));
+  const checkboxes = members
+    .map(
+      (member) => `
+        <label class="notify__member">
+          <input type="checkbox" name="notify" value="${escapeHtml(member.email)}" ${selectedEmails.includes(member.email) ? 'checked' : ''}>
+          <span>${escapeHtml(member.name)}</span>
+          <span class="notify__email">${escapeHtml(member.email)}</span>
+        </label>`,
+    )
+    .join('');
+  return `
+    <fieldset class="form__field notify">
+      <legend class="form__label">Avisar a (Google Calendar) <span class="form__optional">(opcional)</span></legend>
+      <div class="notify__members">${checkboxes}</div>
+      <input class="form__input" name="notifyExtra" autocomplete="off" inputmode="email"
+             placeholder="Otros correos, separados por coma" value="${escapeHtml(extraEmails.join(', '))}">
+      <p class="form__hint">Se crea un evento en tu Google Calendar y se invita a estas personas. Sin fecha o sin invitados, no hay evento.</p>
+      <p class="form__error" data-error-for="notify"></p>
+    </fieldset>`;
+}
+
+function readNotifyEmails(form) {
+  const selected = [...form.querySelectorAll('input[name="notify"]:checked')].map((checkbox) => checkbox.value);
+  return parseNotifyEmails(selected, form.elements.notifyExtra.value);
+}
+
+// Starts the Calendar permission request. Must run in the click/submit handler before any await.
+function startCalendarToken() {
+  const tokenPromise = requestCalendarAccessToken();
+  tokenPromise.catch(() => {}); // handled where it is awaited
+  return tokenPromise;
+}
+
+// Whether saving this publication needs the Calendar permission of the current user.
+export function needsCalendarToken(publication, { deleted = false } = {}) {
+  const action = calendarAction(publication, { deleted });
+  if (action === 'none') return false;
+  return action === 'create' || !publication.calendarOwner || publication.calendarOwner === currentUserEmail();
+}
+
+/**
+ * Updates Google Calendar after publications were saved or deleted. Calendar problems never undo the save:
+ * they are returned as messages to show.
+ * contextFor(publication) -> { contentItems, projectName, songText }
+ */
+export async function syncCalendarAndReport(publications, contextFor, tokenPromise, { deleted = false } = {}) {
+  const problems = new Set();
+  if (!tokenPromise && publications.every((publication) => calendarAction(publication, { deleted }) === 'none')) return [];
+  for (const publication of publications) {
+    try {
+      const result = await syncCalendarEvent(publication, { deleted, context: contextFor(publication), tokenPromise });
+      if (result.status === 'not-owner') {
+        problems.add(`La invitación de Google Calendar la creó ${result.owner}; solo esa persona puede actualizarla.`);
+      }
+    } catch (error) {
+      console.error('Google Calendar update failed:', error);
+      if (isCalendarAuthExpired(error)) clearCalendarAccessToken();
+      problems.add(error instanceof CalendarApiError || error instanceof TypeError ? describeCalendarError(error) : describeCalendarAuthError(error));
+    }
+  }
+  return [...problems];
+}
+
+function calendarContextFor(contentById, projectNames) {
+  return (publication) => {
+    const contentItems = publication.contentIds.map((id) => contentById.get(id));
+    return { contentItems, projectName: projectNames.get(publication.projectId) ?? '', songText: songLabel(contentItems[0]) };
+  };
+}
+
+function renderCalendarStatus(publication) {
+  if (publication.calendarEventId && publication.calendarOwner && publication.calendarOwner !== currentUserEmail()) {
+    return `<p class="form__hint calendar-status">📅 La invitación de Google Calendar la creó ${escapeHtml(publication.calendarOwner)}. Tus cambios se guardan aquí, pero solo esa persona puede actualizar el evento.</p>`;
+  }
+  if (publication.calendarEventId) return '<p class="form__hint calendar-status">📅 En Google Calendar. Los cambios que guardes se envían a los invitados.</p>';
+  if (calendarAction(publication) === 'create') {
+    return '<p class="form__hint calendar-status calendar-status--missing">📅 Aún no está en Google Calendar. Al guardar se vuelve a intentar.</p>';
+  }
+  return '';
+}
+
+function notifySaved(message, calendarProblems) {
+  if (calendarProblems.length) notify(`${message} Pero Google Calendar no se actualizó: ${calendarProblems.join(' ')}`, 'error');
+  else notify(message);
+}
 
 // ---------- Shared pieces ----------
 
@@ -199,6 +311,7 @@ export function openScheduleForm({ library, contentId = '', date = null, onSaved
 
         ${renderDateTimeFields('scheduled', 'Fecha', initialDate, { hint: 'Sin fecha queda como borrador.' })}
         ${renderCaptionFields()}
+        ${renderNotifyFields(library.members, rememberedInvitees(library.members))}
 
         <footer class="form__actions">
           <button type="button" class="button button--ghost" data-modal-close>Cancelar</button>
@@ -260,23 +373,40 @@ export function openScheduleForm({ library, contentId = '', date = null, onSaved
     const dateKey = form.elements.scheduledDate.value;
     const scheduledAt = readDate(form, 'scheduled');
 
+    const invitees = readNotifyEmails(form);
+
     const fieldErrors = {};
     const selectionError = validateContentSelection(contentItems);
     if (selectionError) fieldErrors.content = selectionError;
     if (targets.length === 0) fieldErrors.targets = 'Elige al menos una red.';
     if (dateKey && !scheduledAt) fieldErrors.scheduledAt = 'La fecha no es válida.';
+    if (invitees.error) fieldErrors.notify = invitees.error;
     showFieldErrors(form, fieldErrors);
     if (Object.keys(fieldErrors).length > 0) return;
 
+    // Ask for the Calendar permission now, while we are still inside the user's click.
+    const tokenPromise = scheduledAt && invitees.emails.length ? startCalendarToken() : null;
+
     const created = await submitWithErrors(form, () =>
       createPublications(
-        { contentItems, scheduledAt, caption: form.elements.caption.value, hashtagsText: form.elements.hashtags.value },
+        {
+          contentItems,
+          scheduledAt,
+          caption: form.elements.caption.value,
+          hashtagsText: form.elements.hashtags.value,
+          notifyEmails: invitees.emails,
+        },
         targets,
       ),
     );
     if (created) {
+      rememberInvitees(invitees.emails);
       close();
-      notify(created === 1 ? 'Publicación creada.' : `${created} publicaciones creadas.`);
+      const calendarProblems = tokenPromise
+        ? await syncCalendarAndReport(created, calendarContextFor(contentById, projectNamesOf(library)), tokenPromise)
+        : [];
+      const invited = tokenPromise && !calendarProblems.length ? ' Invitaciones de Calendar enviadas.' : '';
+      notifySaved(`${created.length === 1 ? 'Publicación creada.' : `${created.length} publicaciones creadas.`}${invited}`, calendarProblems);
       onSaved(scheduledAt);
     }
   });
@@ -297,8 +427,10 @@ function renderStatusChoices(currentStatus) {
 }
 
 // contentItems: the publication's pieces in carousel order (undefined for a piece no longer in the library).
-export function openPublicationForm({ publication, contentItems, projectName, onSaved }) {
+// members: band members that can be invited (library.members).
+export function openPublicationForm({ publication, contentItems, projectName, members = [], onSaved }) {
   const fileCount = publication.contentIds.length;
+  const calendarContext = () => ({ contentItems, projectName: projectName ?? '', songText: songLabel(contentItems[0]) });
   const platform = PLATFORMS[publication.platform];
   const defaultPublishedAt = publication.publishedAt ?? (publication.scheduledAt && publication.scheduledAt <= new Date() ? publication.scheduledAt : new Date());
 
@@ -338,6 +470,8 @@ export function openPublicationForm({ publication, contentItems, projectName, on
         </div>
 
         ${renderCaptionFields(publication.caption, publication.hashtags)}
+        ${renderNotifyFields(members, publication.notifyEmails)}
+        ${renderCalendarStatus(publication)}
 
         <div class="delete-confirm" data-delete-confirm hidden>
           <p>Se borrará esta publicación de ${escapeHtml(platform?.name ?? publication.platform)}. No se puede recuperar.${
@@ -378,13 +512,16 @@ export function openPublicationForm({ publication, contentItems, projectName, on
   form.querySelector('[data-delete-confirm-button]').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
+    const tokenPromise = needsCalendarToken(publication, { deleted: true }) ? startCalendarToken() : null;
     try {
       const { contentStatusChange } = await deletePublication(publication);
       close();
-      notify(
+      const calendarProblems = await syncCalendarAndReport([publication], calendarContext, tokenPromise, { deleted: true });
+      notifySaved(
         contentStatusChange
           ? `Publicación eliminada. La pieza quedó como "${CONTENT_STATUS_LABELS[contentStatusChange]}".`
           : 'Publicación eliminada.',
+        calendarProblems,
       );
       onSaved();
     } catch (error) {
@@ -403,23 +540,37 @@ export function openPublicationForm({ publication, contentItems, projectName, on
       return;
     }
 
+    const invitees = readNotifyEmails(form);
+    if (invitees.error) {
+      showFieldErrors(form, { notify: invitees.error });
+      return;
+    }
+    const status = selectedStatus();
+    // Ask for the Calendar permission now, while we are still inside the user's click.
+    const tokenPromise = needsCalendarToken({ ...publication, status, scheduledAt, notifyEmails: invitees.emails })
+      ? startCalendarToken()
+      : null;
+
     const result = await submitWithErrors(form, () =>
       updatePublication(publication, {
         format: form.elements.format.value,
-        status: selectedStatus(),
+        status,
         scheduledAt,
         publishedAt: readDate(form, 'published'),
         caption: form.elements.caption.value,
         hashtagsText: form.elements.hashtags.value,
         publicationUrl: form.elements.publicationUrl.value,
+        notifyEmails: invitees.emails,
       }),
     );
     if (result) {
       close();
-      notify(
+      const calendarProblems = await syncCalendarAndReport([result.publication], calendarContext, tokenPromise);
+      notifySaved(
         result.contentStatusChange
           ? `Guardado. La pieza quedó como "${CONTENT_STATUS_LABELS[result.contentStatusChange]}".`
           : 'Cambios guardados.',
+        calendarProblems,
       );
       onSaved();
     }

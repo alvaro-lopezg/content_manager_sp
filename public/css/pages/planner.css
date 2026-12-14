@@ -750,3 +750,32 @@
   color: var(--color-text-muted);
   font-size: 14px;
 }
+
+/* ---------- Google Calendar invitees ---------- */
+
+.notify__members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.notify__member {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.notify__email {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-status--missing {
+  color: var(--color-accent);
+}

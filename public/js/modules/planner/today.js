@@ -7,6 +7,8 @@ import { PLATFORMS, PUBLICATION_STATUS, CONTENT_TYPE_LABELS, songLabel } from '.
 import { notify } from '../../components/notifications.js';
 import { loadLibrary, listPublicationsBetween, listScheduled, updatePublication, migrateLegacyPublications, PublicationValidationError } from './publication-service.js';
 import { buildCopyText, selectTodayPublications, markPublishedInput } from './publication-model.js';
+import { needsCalendarToken, syncCalendarAndReport } from './publication-form.js';
+import { requestCalendarAccessToken } from '../../firebase/auth.js';
 
 const DRIVE_URL_PATTERN = /^https:\/\/(drive|docs)\.google\.com\//;
 
@@ -58,7 +60,7 @@ async function renderToday(container) {
   container.replaceChildren(root);
 
   root.addEventListener('click', (event) => handleClick(event, publicationsById));
-  root.addEventListener('submit', (event) => handleSubmit(event, publicationsById, () => renderToday(container)));
+  root.addEventListener('submit', (event) => handleSubmit(event, publicationsById, lookup, () => renderToday(container)));
 }
 
 function renderSection(heading, publications, lookup, options = {}) {
@@ -164,7 +166,7 @@ function togglePublishForm(card, isOpen) {
   if (isOpen) form.elements.publicationUrl.focus();
 }
 
-async function handleSubmit(event, publicationsById, refresh) {
+async function handleSubmit(event, publicationsById, lookup, refresh) {
   const form = event.target.closest('[data-publish-form]');
   if (!form) return;
   event.preventDefault();
@@ -175,10 +177,27 @@ async function handleSubmit(event, publicationsById, refresh) {
   const submitButton = form.querySelector('[type="submit"]');
   errorElement.hidden = true;
   submitButton.disabled = true;
+  // The Calendar event title gets a ✅; ask for the permission while still inside the user's click.
+  const markedPublished = { ...publication, status: PUBLICATION_STATUS.PUBLISHED };
+  const tokenPromise = needsCalendarToken(markedPublished) ? requestCalendarAccessToken() : null;
+  tokenPromise?.catch(() => {});
 
   try {
-    const { contentStatusChange } = await updatePublication(publication, markPublishedInput(publication, form.elements.publicationUrl.value));
-    notify(contentStatusChange ? 'Publicada. La pieza quedó como Publicado en el Inventario.' : 'Publicada.');
+    const { contentStatusChange, publication: saved } = await updatePublication(
+      publication,
+      markPublishedInput(publication, form.elements.publicationUrl.value),
+    );
+    const calendarProblems = await syncCalendarAndReport(
+      [saved],
+      (item) => {
+        const contentItems = item.contentIds.map((id) => lookup.contentById.get(id));
+        return { contentItems, projectName: lookup.projectNames.get(item.projectId) ?? '', songText: songLabel(contentItems[0]) };
+      },
+      tokenPromise,
+    );
+    const message = contentStatusChange ? 'Publicada. La pieza quedó como Publicado en el Inventario.' : 'Publicada.';
+    if (calendarProblems.length) notify(`${message} Pero Google Calendar no se actualizó: ${calendarProblems.join(' ')}`, 'error');
+    else notify(message);
     await refresh();
   } catch (error) {
     submitButton.disabled = false;

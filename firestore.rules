@@ -26,7 +26,9 @@ service cloud.firestore {
 
     match /allowedUsers/{email} {
       allow get: if isSignedIn() && request.auth.token.email.lower() == email;
-      allow list, write: if false;
+      // Members can see each other to pick who gets the Google Calendar invitations.
+      allow list: if isAllowedUser();
+      allow write: if false;
     }
 
     // ---------- settings ----------
@@ -139,7 +141,8 @@ service cloud.firestore {
     function isValidPublication(data) {
       return data.keys().hasOnly([
           'contentIds', 'projectId', 'platform', 'format', 'status', 'scheduledAt', 'publishedAt',
-          'caption', 'hashtags', 'publicationUrl', 'createdAt', 'updatedAt'
+          'caption', 'hashtags', 'publicationUrl', 'notifyEmails', 'calendarEventId', 'calendarOwner',
+          'createdAt', 'updatedAt'
         ])
         && data.contentIds is list
         && data.contentIds.size() >= 1 && data.contentIds.size() <= 20
@@ -154,6 +157,10 @@ service cloud.firestore {
         && (data.status != 'PUBLISHED' || (data.publishedAt is timestamp && data.scheduledAt is timestamp))
         && data.caption is string && data.caption.size() <= 2200
         && data.hashtags is list && data.hashtags.size() <= 30
+        // Google Calendar: invitees, and the event in the calendar of whoever created it.
+        && (!('notifyEmails' in data) || (data.notifyEmails is list && data.notifyEmails.size() <= 20))
+        && (!('calendarEventId' in data) || data.calendarEventId == null || (data.calendarEventId is string && data.calendarEventId.size() <= 1024))
+        && (!('calendarOwner' in data) || data.calendarOwner == null || (data.calendarOwner is string && data.calendarOwner.size() <= 320))
         && (data.publicationUrl == null
             || (data.publicationUrl is string && data.publicationUrl.size() <= 500 && data.publicationUrl.matches('^https://.+')));
     }

@@ -46,7 +46,9 @@ Lo que borres de Drive desaparece de la app la próxima vez que alguien sincroni
 3. Elige una o varias piezas. Varias piezas forman un **carrusel**: Instagram y TikTok Carrusel, o Facebook Post, hasta 20 archivos del mismo proyecto, en el orden que elijas.
 4. Marca las redes y el formato de cada una, y escribe la hora, el caption y los hashtags.
 
-La app crea una publicación por red, y cada una lleva su propio estado. Para cambiar o quitar una publicación, tócala en el calendario: puedes editarla, cancelarla (queda registrada) o **Eliminarla** (pide confirmación y no se puede deshacer).
+La app crea una publicación por red, y cada una lleva su propio estado.
+
+En **Avisar a** marca a quién le llega una **invitación de Google Calendar**. Les llega por correo y queda en su calendario con sus recordatorios de siempre. Si cambias la fecha o la cancelas, la invitación se actualiza. La primera vez, Google te pide permiso para usar tu calendario. Para cambiar o quitar una publicación, tócala en el calendario: puedes editarla, cancelarla (queda registrada) o **Eliminarla** (pide confirmación y no se puede deshacer).
 
 ## 4. Hoy: para publicar desde el celular
 

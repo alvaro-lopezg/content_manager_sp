@@ -39,61 +39,70 @@ export async function signInWithGoogle() {
 
 export function signOut() {
   clearDriveAccessToken();
+  clearCalendarAccessToken();
   return firebaseSignOut(auth);
 }
 
-// ---------- Google Drive access (read-only metadata) ----------
-// The Drive permission is requested only when syncing, not at login.
-// Google access tokens last ~1 hour; we cache it for this browser tab only.
+// ---------- Google API access tokens (Drive, Calendar) ----------
+// Each permission is requested only when needed (Drive when syncing, Calendar when inviting), not at login.
+// Google access tokens last ~1 hour; we cache them for this browser tab only.
 
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
-const DRIVE_TOKEN_STORAGE_KEY = 'soulInPill.driveAccessToken';
-const DRIVE_TOKEN_LIFETIME_MS = 50 * 60 * 1000;
+const TOKEN_LIFETIME_MS = 50 * 60 * 1000;
 
-const DRIVE_AUTH_ERROR_MESSAGES = {
-  'auth/popup-closed-by-user': 'Cerraste la ventana de Google antes de dar el permiso de Drive.',
-  'auth/cancelled-popup-request': 'Cerraste la ventana de Google antes de dar el permiso de Drive.',
-  'auth/popup-blocked': 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes para este sitio.',
-  'auth/user-mismatch': 'Elegiste otra cuenta. Usa la misma cuenta con la que iniciaste sesión.',
-  'auth/network-request-failed': 'Sin conexión. Revisa tu internet e intenta de nuevo.',
+const GOOGLE_APIS = Object.freeze({
+  drive: { scope: 'https://www.googleapis.com/auth/drive.metadata.readonly', storageKey: 'soulInPill.driveAccessToken', label: 'Drive' },
+  calendar: { scope: 'https://www.googleapis.com/auth/calendar.events', storageKey: 'soulInPill.calendarAccessToken', label: 'Google Calendar' },
+});
+
+const API_AUTH_ERROR_MESSAGES = {
+  'auth/popup-closed-by-user': (label) => `Cerraste la ventana de Google antes de dar el permiso de ${label}.`,
+  'auth/cancelled-popup-request': (label) => `Cerraste la ventana de Google antes de dar el permiso de ${label}.`,
+  'auth/popup-blocked': () => 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes para este sitio.',
+  'auth/user-mismatch': () => 'Elegiste otra cuenta. Usa la misma cuenta con la que iniciaste sesión.',
+  'auth/network-request-failed': () => 'Sin conexión. Revisa tu internet e intenta de nuevo.',
 };
 
-function getCachedDriveAccessToken() {
+function getCachedToken(api) {
   try {
-    const stored = JSON.parse(sessionStorage.getItem(DRIVE_TOKEN_STORAGE_KEY));
+    const stored = JSON.parse(sessionStorage.getItem(api.storageKey));
     return stored && stored.expiresAt > Date.now() ? stored.token : null;
   } catch {
     return null;
   }
 }
 
-export function clearDriveAccessToken() {
-  sessionStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
-}
-
-// Call it directly from a click handler: when there is no valid token it opens a Google popup,
-// and browsers block popups that are not triggered by a user action.
-export async function requestDriveAccessToken() {
-  const cachedToken = getCachedDriveAccessToken();
+// Call it directly from a click handler, before any await: when there is no valid token it opens
+// a Google popup, and browsers block popups that are not triggered by a user action.
+async function requestAccessToken(api) {
+  const cachedToken = getCachedToken(api);
   if (cachedToken) return cachedToken;
 
   const provider = new GoogleAuthProvider();
-  provider.addScope(DRIVE_SCOPE);
+  provider.addScope(api.scope);
   provider.setCustomParameters({ login_hint: auth.currentUser?.email ?? '' });
 
   const result = await reauthenticateWithPopup(auth.currentUser, provider);
   const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken;
-  if (!token) throw new Error('Google did not return a Drive access token');
+  if (!token) throw new Error(`Google did not return a ${api.label} access token`);
 
-  sessionStorage.setItem(
-    DRIVE_TOKEN_STORAGE_KEY,
-    JSON.stringify({ token, expiresAt: Date.now() + DRIVE_TOKEN_LIFETIME_MS }),
-  );
+  sessionStorage.setItem(api.storageKey, JSON.stringify({ token, expiresAt: Date.now() + TOKEN_LIFETIME_MS }));
   return token;
 }
 
-export function describeDriveAuthError(error) {
-  return DRIVE_AUTH_ERROR_MESSAGES[error?.code] ?? 'No se pudo obtener el permiso de Drive. Intenta de nuevo.';
+function describeAuthError(api, error) {
+  return API_AUTH_ERROR_MESSAGES[error?.code]?.(api.label) ?? `No se pudo obtener el permiso de ${api.label}. Intenta de nuevo.`;
+}
+
+export const requestDriveAccessToken = () => requestAccessToken(GOOGLE_APIS.drive);
+export const clearDriveAccessToken = () => sessionStorage.removeItem(GOOGLE_APIS.drive.storageKey);
+export const describeDriveAuthError = (error) => describeAuthError(GOOGLE_APIS.drive, error);
+
+export const requestCalendarAccessToken = () => requestAccessToken(GOOGLE_APIS.calendar);
+export const clearCalendarAccessToken = () => sessionStorage.removeItem(GOOGLE_APIS.calendar.storageKey);
+export const describeCalendarAuthError = (error) => describeAuthError(GOOGLE_APIS.calendar, error);
+
+export function currentUserEmail() {
+  return auth.currentUser?.email?.toLowerCase() ?? '';
 }
 
 // A user is allowed when allowedUsers/{email} exists. Security rules enforce the same check

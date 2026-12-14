@@ -3,7 +3,7 @@
 
 import { PLATFORMS, PUBLICATION_STATUS, PUBLICATION_STATUS_LABELS, CONTENT_STATUS } from '../../utils/constants.js';
 
-export const PUBLICATION_LIMITS = Object.freeze({ captionMax: 2200, hashtagsMax: 30, urlMax: 500, filesMax: 20 });
+export const PUBLICATION_LIMITS = Object.freeze({ captionMax: 2200, hashtagsMax: 30, urlMax: 500, filesMax: 20, inviteesMax: 20 });
 const HASHTAG_PATTERN = /^#[\p{L}\p{N}_]{1,100}$/u;
 
 export function isValidFormat(platform, format) {
@@ -187,4 +187,74 @@ export function groupPublishedByMonth(publications, { platform = '', projectId =
     groups.get(key).publications.push(publication);
   }
   return [...groups.values()];
+}
+
+// ---------- Google Calendar invitations ----------
+
+const EMAIL_PATTERN = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+export const CALENDAR_EVENT_MINUTES = 30;
+
+/**
+ * Invitees from the ticked band members plus extra addresses typed by hand (comma, space or newline separated).
+ * Returns { emails (lowercase, no duplicates), error }.
+ */
+export function parseNotifyEmails(selectedEmails, extraText = '') {
+  const typed = String(extraText).split(/[\s,;]+/).filter(Boolean);
+  const invalid = typed.filter((email) => !EMAIL_PATTERN.test(email));
+  const emails = [...new Set([...selectedEmails, ...typed.filter((email) => EMAIL_PATTERN.test(email))].map((email) => email.toLowerCase()))];
+  if (invalid.length) return { emails, error: `Correos no válidos: ${invalid.join(' ')}` };
+  if (emails.length > PUBLICATION_LIMITS.inviteesMax) return { emails, error: `Máximo ${PUBLICATION_LIMITS.inviteesMax} invitados.` };
+  return { emails, error: null };
+}
+
+/**
+ * What to do in Google Calendar after a publication is saved or deleted.
+ * An event exists while the publication has a date, is scheduled or published, and has invitees.
+ * Returns 'create' | 'update' | 'delete' | 'none'.
+ */
+export function calendarAction(publication, { deleted = false } = {}) {
+  const wantsEvent =
+    !deleted &&
+    Boolean(publication.scheduledAt) &&
+    [PUBLICATION_STATUS.SCHEDULED, PUBLICATION_STATUS.PUBLISHED].includes(publication.status) &&
+    (publication.notifyEmails ?? []).length > 0;
+  if (publication.calendarEventId) return wantsEvent ? 'update' : 'delete';
+  return wantsEvent ? 'create' : 'none';
+}
+
+/**
+ * Google Calendar event body for one publication.
+ * context: { contentItems (carousel order), projectName, songText, appUrl, timeZone }
+ */
+export function buildCalendarEvent(publication, { contentItems, projectName = '', songText = '', appUrl = '', timeZone = 'UTC' }) {
+  const platform = PLATFORMS[publication.platform];
+  const formatLabel = platform?.formats[publication.format] ?? publication.format;
+  const firstName = contentItems[0]?.name ?? 'Pieza';
+  const extra = contentItems.length > 1 ? ` +${contentItems.length - 1}` : '';
+  const where = [projectName, songText].filter(Boolean).join(' · ');
+  const marker = publication.status === PUBLICATION_STATUS.PUBLISHED ? '✅' : '📣';
+
+  const files = contentItems
+    .map((item, index) => `${contentItems.length > 1 ? `${index + 1}. ` : ''}${item?.name ?? 'Pieza no encontrada'}${item?.driveUrl ? `: ${item.driveUrl}` : ''}`)
+    .join('\n');
+  const copyText = buildCopyText(publication);
+  const description = [
+    `${platform?.name ?? publication.platform} · ${formatLabel}${where ? ` · ${where}` : ''}`,
+    copyText ? `Caption:\n${copyText}` : '',
+    files ? `${contentItems.length > 1 ? 'Archivos' : 'Archivo'}:\n${files}` : '',
+    appUrl ? `Abrir en la app: ${appUrl}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const start = publication.scheduledAt;
+  const end = new Date(start.getTime() + CALENDAR_EVENT_MINUTES * 60 * 1000);
+  return {
+    summary: `${marker} ${platform?.name ?? publication.platform} ${formatLabel} · ${firstName}${extra}${projectName ? ` (${projectName})` : ''}`,
+    description,
+    start: { dateTime: start.toISOString(), timeZone },
+    end: { dateTime: end.toISOString(), timeZone },
+    attendees: (publication.notifyEmails ?? []).map((email) => ({ email })),
+    reminders: { useDefault: true },
+  };
 }

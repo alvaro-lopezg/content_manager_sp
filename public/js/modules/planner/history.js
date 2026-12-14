@@ -75,6 +75,7 @@ async function renderHistory(container, filters) {
       publication,
       contentItems: publication.contentIds.map((id) => lookup.contentById.get(id)),
       projectName: lookup.projectNames.get(publication.projectId),
+      members: library.members,
       onSaved: () => renderHistory(container, filters),
     });
   });

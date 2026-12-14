@@ -74,6 +74,16 @@ The app reads Drive (read-only metadata, scope `drive.metadata.readonly`) when t
 - Drive access token: requested on demand with `reauthenticateWithPopup` (must run inside a click handler), cached in `sessionStorage` for ~50 min.
 - Code: `js/drive/drive-api.js` (REST client), `js/modules/inventory/drive-sync-plan.js` (pure planning, testable), `drive-sync.js` (scan + batched writes).
 
+## Google Calendar
+
+Publications can invite people by Google Calendar. No backend: the browser calls the Calendar REST API (`js/calendar/calendar-api.js`) with the scope `calendar.events`, requested on demand like Drive (`requestCalendarAccessToken`, must start inside the click handler, before any await).
+
+- One event per publication, in the **primary calendar of whoever created it** (`calendarOwner`); attendees = `notifyEmails` (band members from `allowedUsers` + typed addresses, max 20). `sendUpdates=all`: Google emails invitations, changes and cancellations.
+- An event exists while the publication has a date, is SCHEDULED or PUBLISHED and has invitees (`calendarAction` in `publication-model.js`). Published adds ✅ to the title; cancel/delete removes the event.
+- Only the owner can change the event; others' edits are saved in the app and they are told Calendar was not updated.
+- The publication is always saved first; Calendar failures are reported, never undo the save. Saving again retries.
+- Publications deleted by the Drive sync keep their Calendar events (the sync has no Calendar permission).
+
 ## Database
 
 Firestore collections: `projects`, `content`, `publications`, plus `allowedUsers` and `settings`. Platforms/formats are the `PLATFORMS` constant (mirrored in `firestore.rules`). See `docs/database-schema.md`.
@@ -109,6 +119,7 @@ See `docs/roadmap.md` for current status.
 6. Hoy (mobile publishing view): today's and overdue publications, copy caption, mark published with link
 
 7. Historial ✅ (`#/history`, `js/modules/planner/history.js`): published posts (publications, not files), newest first, grouped by month, filter by network and project. Dashboard shows posts this month / total and the latest posts (`dashboard-model.js` holds the dashboard's pure summaries).
+8. Google Calendar invitations: per publication, organizer = whoever schedules, invitees chosen in the form
 
 ## Code Quality
 

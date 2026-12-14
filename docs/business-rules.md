@@ -61,3 +61,13 @@ Sencillo: Content_tracker/<PROJECT_CODE>/<REELS|BTS|PHOTOS|COVERS>/<archivo>
 - Mover un archivo entre canciones, o de un sencillo a una canción, conserva su estado, notas y publicaciones (el ID de Drive no cambia).
 
 Ejemplos de archivo: `UB_R01_Fragmento_1.mp4`, `UB_BTS_01.mp4`, `UB_PH_01.jpg`, `UB_COVER.jpg`.
+
+## Google Calendar
+
+1. Al programar o editar una publicación se eligen invitados: miembros de la banda (`allowedUsers`) y otros correos. Por defecto, los de la última vez (la primera vez, todos).
+2. Hay un evento mientras la publicación tiene fecha, está Programada o Publicada y tiene invitados. Una publicación por red = un evento por red.
+3. El evento se crea en el Google Calendar de quien programa (organizador). Google envía la invitación por correo a cada invitado, y los cambios y cancelaciones.
+4. Cambiar fecha, caption o invitados actualiza el evento. Marcar Publicada le agrega ✅ al título. Cancelar, quitar la fecha, quitar todos los invitados o eliminar la publicación borra el evento.
+5. Solo el organizador puede cambiar el evento. Si otra persona edita la publicación, se guarda en la app y se le avisa que Calendar no cambió.
+6. La publicación siempre se guarda primero. Si Calendar falla (permiso, red), se avisa; guardar de nuevo lo reintenta.
+7. Las publicaciones que borra la sincronización con Drive no borran su evento de Calendar.
